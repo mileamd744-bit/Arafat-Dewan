@@ -13,6 +13,16 @@
 <meta property="og:image" content="Main logo.jpg">
 <title>Nickname</title>
 <script>
+// ===== লগইন করা ইউজার (ব্রাউজারে সেভ করা) =====
+(function(){
+  try {
+    var t = localStorage.getItem('ffx_token');
+    var u = JSON.parse(localStorage.getItem('ffx_user') || 'null');
+    window.__FFX_USER = (t && u) ? u : null;
+  } catch (e) { window.__FFX_USER = null; }
+})();
+</script>
+<script>
 // =======================================================
 // INSTANT CONFIG LOADER & CACHE-BUSTER (Render Live Update)
 // =======================================================
@@ -910,6 +920,26 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .lg-help .vb{width:19px;height:19px}
 @media(max-width:360px){.lg-hero h1{font-size:33px}.lg-emb{transform:scale(.82);right:6px}.lg-hero p{max-width:54%}}
 </style>
+<style>
+.lgf{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.lgf-tabs{display:flex;gap:8px}
+.lgf-tabs button{flex:1;height:42px;border-radius:12px;border:1.5px solid #d0d5dd;background:#fff;color:#344054;font:700 15px inherit;cursor:pointer}
+.lgf-tabs button.on{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.lgf input{height:50px;border-radius:14px;border:1.5px solid #d0d5dd;padding:0 14px;font-size:16px;background:#fff;color:#101828;box-sizing:border-box;width:100%}
+.lgf input:focus{outline:none;border-color:#1f6feb}
+.lgf-go{height:52px;border:0;border-radius:14px;background:linear-gradient(135deg,#1f6feb,#7c3aed);color:#fff;font:800 16px inherit;cursor:pointer}
+.lgf-go:disabled{opacity:.6}
+.lgf-msg{margin:0;min-height:18px;font-size:14px;color:#d92d20;text-align:center}
+.dpm-bg{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px}
+.dpm{background:#fff;color:#101828;border-radius:18px;padding:18px;width:100%;max-width:380px;box-sizing:border-box;max-height:90vh;overflow:auto}
+.dpm h3{margin:0 0 8px;font-size:18px}
+.dpm p{margin:6px 0;font-size:14px;line-height:1.5}
+.dpm .num{font-weight:800;font-size:17px;letter-spacing:.5px}
+.dpm select,.dpm input{width:100%;height:46px;border-radius:12px;border:1.5px solid #d0d5dd;padding:0 12px;font-size:16px;margin:6px 0;box-sizing:border-box;background:#fff;color:#101828}
+.dpm .row{display:flex;gap:8px;margin-top:8px}
+.dpm .row button{flex:1;height:46px;border:0;border-radius:12px;font:800 15px inherit;cursor:pointer}
+.dpm .ok{background:#1f6feb;color:#fff}.dpm .cn{background:#eaecf0;color:#344054}
+</style>
 </head>
 <body>
 
@@ -1631,11 +1661,22 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <span class="ic"><svg class="i"><use href="#shield"/></svg></span>
       <span><b>Sign in to continue</b><small>Access your account securely</small></span>
     </div>
-    <button class="lg-g" type="button" id="lgGoogle">
-      <span class="gi"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7a14.5 14.5 0 0 1 0-9.4l-7.9-6.1a24 24 0 0 0 0 21.6l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.5-5.8c-2.1 1.4-4.8 2.3-8.4 2.3-6.3 0-11.6-4.100-13.500-9.800l-7.9 6.100C6.500 42.600 14.600 48 24 48z"/></svg></span>
-      <span class="tx"><b>Continue with Google</b><small>Quick and secure sign in</small></span>
-      <span class="go"><svg class="i"><use href="#arr"/></svg></span>
-    </button>
+    <button class="lg-g" type="button" id="lgGoogle" style="display:none"></button>
+    <div class="lgf" id="lgForm">
+      <div class="lgf-tabs">
+        <button type="button" id="lgfTabIn" class="on">Login</button>
+        <button type="button" id="lgfTabUp">Register</button>
+      </div>
+      <input id="lgfName" type="text" placeholder="আপনার নাম" autocomplete="name" maxlength="60" style="display:none">
+      <input id="lgfEmail" type="email" placeholder="Gmail / ইমেইল" autocomplete="email" maxlength="120">
+      <input id="lgfPass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" autocomplete="current-password" maxlength="72">
+      <button type="button" id="lgfGo" class="lgf-go">Login</button>
+      <p id="lgfMsg" class="lgf-msg"></p>
+    </div>
+    <div id="lgGoogleBox" style="display:none;text-align:center;margin:6px 0 14px">
+      <div style="font-size:13px;color:#667085;margin:4px 0 10px">অথবা</div>
+      <div id="lgGoogleBtn" style="display:flex;justify-content:center"></div>
+    </div>
     <div class="lg-ft">
       <div class="f"><i><svg class="i"><use href="#bolt"/></svg></i><b>Fast</b><small>Instant access</small></div>
       <div class="f"><i><svg class="i"><use href="#chk"/></svg></i><b>Secure</b><small>Safe login</small></div>
@@ -2221,13 +2262,13 @@ setInterval(fetchFreshAccountConfig, 15000);
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এখানে ইউজারের তথ্য বসান
   var USER = {
-    loggedIn: false,          // লগইন থাকলে true
-    name: '',                 // যেমন: 'MD EACIN 69'
-    email: '',                // যেমন: 'eacin69x@gmail.com'
+    loggedIn: !!window.__FFX_USER,
+    name: (window.__FFX_USER||{}).name||'',
+    email: (window.__FFX_USER||{}).email||'',
     avatar: ''                // প্রোফাইল ছবির লিংক (ফাঁকা থাকলে ডিফল্ট আইকন)
   };
   var LOGIN_URL = '#login';
-  var LOGOUT_URL = '#';
+  var LOGOUT_URL = '#logout';
 
   var panel = document.getElementById('accPanel');
   var navLinks = [].slice.call(document.querySelectorAll('nav.nav a'));
@@ -2308,7 +2349,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
   var home=document.getElementById('homeView'), ff=document.getElementById('ffView'), foot=document.getElementById('siteFooter');
@@ -2384,10 +2425,10 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
-  var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
+  var BALANCE=Number((window.__FFX_USER||{}).balance)||0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
 
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -2467,10 +2508,10 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
-  var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
+  var BALANCE=Number((window.__FFX_USER||{}).balance)||0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
 
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -2550,10 +2591,10 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
-  var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
+  var BALANCE=Number((window.__FFX_USER||{}).balance)||0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
 
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -2633,10 +2674,10 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
-  var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
+  var BALANCE=Number((window.__FFX_USER||{}).balance)||0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
 
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -2716,10 +2757,10 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   // লগইন সিস্টেম যুক্ত করলে এটা true করে দিন
-  var isLoggedIn=false;
+  var isLoggedIn=!!window.__FFX_USER;
   var LOGIN_URL='#login';
 
-  var BALANCE=0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
+  var BALANCE=Number((window.__FFX_USER||{}).balance)||0;          // ইউজারের ওয়ালেট ব্যালেন্স (ব্যাকএন্ড থেকে বসান)
   var HOWTO_URL='#';      // "কিভাবে অর্ডার করবেন?" ভিডিও/গাইডের লিংক
 
   var sel={name:'',price:0,pay:'Wallet Pay'};
@@ -3300,7 +3341,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 // ==========================================
 (function(){
   function $(id){return document.getElementById(id)}
-  var loggedIn=false;
+  var loggedIn=!!window.__FFX_USER;
   var MIN=10;
   function toast(m){var t=$('toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(function(){t.classList.remove('show')},2400);}
 
@@ -3338,6 +3379,136 @@ setInterval(fetchFreshAccountConfig, 15000);
     }
   }
   window.addEventListener('hashchange',sync); sync();
+})();
+</script>
+<script>
+// ==========================================
+// 18. LOGIN + WALLET (ব্যাকএন্ড: auth-wallet.js)
+// ==========================================
+(function(){
+  function $(id){return document.getElementById(id)}
+  function toast(m){var t=$('toast'); if(!t){alert(m);return;} t.textContent=m; t.classList.add('show'); clearTimeout(toast.t); toast.t=setTimeout(function(){t.classList.remove('show')},2600);}
+  function token(){ try{return localStorage.getItem('ffx_token')||'';}catch(e){return '';} }
+  function save(tk,u){ try{localStorage.setItem('ffx_token',tk); localStorage.setItem('ffx_user',JSON.stringify(u));}catch(e){} }
+  function clear(){ try{localStorage.removeItem('ffx_token'); localStorage.removeItem('ffx_user');}catch(e){} }
+  function home(){ location.href = location.pathname + location.search; }
+
+  function api(path, body){
+    var h = {'Content-Type':'application/json'};
+    if (token()) h['Authorization'] = 'Bearer ' + token();
+    return fetch(path, {method: body ? 'POST' : 'GET', headers: h, body: body ? JSON.stringify(body) : undefined})
+      .then(function(r){ return r.json().catch(function(){return {};}).then(function(d){ d._status = r.status; return d; }); });
+  }
+
+  // ---- লগআউট ----
+  if (location.hash === '#logout') { clear(); home(); return; }
+  window.addEventListener('hashchange', function(){ if (location.hash === '#logout') { clear(); home(); } });
+
+  // ---- লগইন / রেজিস্টার ফর্ম ----
+  var mode = 'in';
+  function setMode(m){
+    mode = m;
+    $('lgfTabIn').classList.toggle('on', m==='in');
+    $('lgfTabUp').classList.toggle('on', m==='up');
+    $('lgfName').style.display = m==='up' ? 'block' : 'none';
+    $('lgfGo').textContent = m==='up' ? 'Register' : 'Login';
+    $('lgfPass').setAttribute('autocomplete', m==='up' ? 'new-password' : 'current-password');
+    $('lgfMsg').textContent = '';
+  }
+  $('lgfTabIn').onclick = function(){ setMode('in'); };
+  $('lgfTabUp').onclick = function(){ setMode('up'); };
+  $('lgfGo').onclick = function(){
+    var btn = this, msg = $('lgfMsg');
+    var email = $('lgfEmail').value.trim(), pass = $('lgfPass').value, name = $('lgfName').value.trim();
+    if (!email || !pass) { msg.textContent = 'ইমেইল আর পাসওয়ার্ড দিন'; return; }
+    if (mode==='up' && name.length < 2) { msg.textContent = 'আপনার নাম দিন'; return; }
+    btn.disabled = true; msg.textContent = '';
+    var body = mode==='up' ? {name:name, email:email, password:pass} : {email:email, password:pass};
+    api(mode==='up' ? '/api/auth/register' : '/api/auth/login', body).then(function(d){
+      btn.disabled = false;
+      if (d.token && d.user) { save(d.token, d.user); home(); }
+      else msg.textContent = d.error || 'সমস্যা হয়েছে, আবার চেষ্টা করুন';
+    }).catch(function(){ btn.disabled = false; msg.textContent = 'সার্ভারের সাথে যোগাযোগ হচ্ছে না'; });
+  };
+
+  // ---- লগইন থাকলে প্রোফাইল/ব্যালেন্স আপডেট ----
+  function refresh(){
+    if (!token()) return Promise.resolve();
+    return api('/api/me').then(function(d){
+      if (d._status === 401) { clear(); home(); return; }
+      if (!d.email) return;
+      var old = window.__FFX_USER || {};
+      save(token(), d);
+      if (Number(old.balance) !== Number(d.balance)) { home(); return; }
+      if (typeof window.setProfile === 'function')
+        window.setProfile({loggedIn:true, name:d.name, email:d.email, balance:d.balance, orders:0, codes:0});
+    }).catch(function(){});
+  }
+  window.onRefreshBalance = function(){ refresh().then(function(){ toast('ব্যালেন্স আপডেট হয়েছে'); }); };
+  if (window.__FFX_USER && typeof window.setProfile === 'function')
+    window.setProfile({loggedIn:true, name:window.__FFX_USER.name, email:window.__FFX_USER.email, balance:window.__FFX_USER.balance, orders:0, codes:0});
+  refresh();
+
+  // ---- Google দিয়ে লগইন (Client ID থাকলেই বাটন আসবে) ----
+  api('/api/auth/config').then(function(cfg){
+    if (!cfg || !cfg.googleClientId) return;
+    var sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true; sc.defer = true;
+    sc.onload = function(){
+      if (!window.google || !google.accounts || !google.accounts.id) return;
+      google.accounts.id.initialize({
+        client_id: cfg.googleClientId,
+        callback: function(resp){
+          api('/api/auth/google', {credential: resp.credential}).then(function(d){
+            if (d.token && d.user) { save(d.token, d.user); home(); }
+            else { var m = $('lgfMsg'); if (m) m.textContent = d.error || 'Google লগইন ব্যর্থ হয়েছে'; }
+          });
+        }
+      });
+      google.accounts.id.renderButton($('lgGoogleBtn'), {theme:'outline', size:'large', text:'continue_with', shape:'pill', width:280});
+      $('lgGoogleBox').style.display = 'block';
+    };
+    document.head.appendChild(sc);
+  }).catch(function(){});
+
+  // ---- Add Money: নম্বরে টাকা পাঠিয়ে TrxID জমা ----
+  window.onAddMoney = function(d){
+    var amount = d.amount;
+    api('/api/wallet/info').then(function(info){
+      var bg = document.createElement('div'); bg.className = 'dpm-bg';
+      var box = document.createElement('div'); box.className = 'dpm'; bg.appendChild(box);
+      function add(tag, text, cls){ var e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; box.appendChild(e); return e; }
+
+      add('h3', amount + '৳ যোগ করুন');
+      add('p', 'নিচের নম্বরে ঠিক ' + amount + '৳ Send Money করুন, তারপর Transaction ID লিখে জমা দিন।');
+      if (info.bkash) { add('p', 'bKash (Send Money):'); add('p', info.bkash, 'num'); }
+      if (info.nagad) { add('p', 'Nagad (Send Money):'); add('p', info.nagad, 'num'); }
+
+      var sel = document.createElement('select');
+      [['bkash','bKash'],['nagad','Nagad'],['rocket','Rocket']].forEach(function(o){
+        var op = document.createElement('option'); op.value = o[0]; op.textContent = o[1]; sel.appendChild(op); });
+      box.appendChild(sel);
+      var trx = document.createElement('input'); trx.placeholder = 'Transaction ID (TrxID)'; trx.maxLength = 20; trx.autocapitalize = 'characters'; box.appendChild(trx);
+      var msg = add('p', '', 'lgf-msg');
+      var row = add('div', '', 'row');
+      var cn = document.createElement('button'); cn.className = 'cn'; cn.textContent = 'বাতিল'; row.appendChild(cn);
+      var ok = document.createElement('button'); ok.className = 'ok'; ok.textContent = 'জমা দিন'; row.appendChild(ok);
+
+      cn.onclick = function(){ bg.remove(); };
+      ok.onclick = function(){
+        var t = trx.value.trim();
+        if (t.length < 6) { msg.textContent = 'সঠিক Transaction ID দিন'; return; }
+        ok.disabled = true; msg.textContent = '';
+        api('/api/wallet/deposit', {amount: amount, method: sel.value, trxId: t}).then(function(r){
+          ok.disabled = false;
+          if (r.ok && r.approved) { bg.remove(); toast('টাকা ব্যালেন্সে যোগ হয়েছে'); setTimeout(home, 1200); }
+          else if (r.ok) { bg.remove(); toast('জমা হয়েছে। যাচাই শেষে ব্যালেন্সে যোগ হবে।'); }
+          else msg.textContent = r.error || 'সমস্যা হয়েছে';
+        }).catch(function(){ ok.disabled = false; msg.textContent = 'সার্ভারের সাথে যোগাযোগ হচ্ছে না'; });
+      };
+      document.body.appendChild(bg);
+    });
+  };
 })();
 </script>
 </body>
