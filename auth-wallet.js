@@ -9,6 +9,8 @@
 
 'use strict';
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
 const scrypt = promisify(crypto.scrypt);
@@ -145,6 +147,20 @@ function userIdFrom(req) {
   return safeEq(parts[2], sig(parts[0] + '.' + parts[1])) ? parts[0] : null;
 }
 
+
+// মেথডের লোগো ছবি (bkash.png ইত্যাদি) রিপোতে আছে কিনা দেখে। না থাকলে ফাঁকা দেয়।
+const logoCache = {};
+function logoUrl(id) {
+  const c = logoCache[id];
+  if (c && Date.now() - c.t < 60 * 1000) return c.v;
+  let v = '';
+  for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'svg']) {
+    if (fs.existsSync(path.join(__dirname, id + '.' + ext))) { v = '/' + id + '.' + ext; break; }
+  }
+  logoCache[id] = { v, t: Date.now() };
+  return v;
+}
+
 const isEmail = (e) => typeof e === 'string' && e.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const publicUser = (u) => ({ name: u.name, email: u.email, balance: u.balance });
 const tooMany = (res) => sendJson(res, 429, { error: 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার করুন' });
@@ -270,7 +286,10 @@ routes['GET /api/me'] = async (req, res) => {
 };
 
 routes['GET /api/wallet/info'] = async (req, res) => {
-  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER });
+  const logos = {};
+  ['bkash', 'nagad', 'rocket', 'upay'].forEach((id) => { logos[id] = logoUrl(id); });
+  res.setHeader('Cache-Control', 'no-store');
+  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER, logos });
 };
 
 routes['POST /api/wallet/deposit'] = async (req, res) => {

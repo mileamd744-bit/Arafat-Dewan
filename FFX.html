@@ -3544,6 +3544,20 @@ setInterval(fetchFreshAccountConfig, 15000);
     {id:'upay',   name:'Upay',   bn:'উপায়',  color:'#d97706', pc:'#fbbf24', pc2:'#f59e0b', pt:'#1f2937', acc:'#d97706', pale:'#fff3cf', hd:'#1f2937', line:'rgba(0,0,0,.2)', bd:'rgba(31,41,55,.55)'}
   ];
 
+  // নম্বর/লোগোর তথ্য পেজ খোলার সময়ই এনে রাখি, তাই Add Money দ্রুত খোলে
+  var infoCache = null;
+  function loadInfo(){
+    return api('/api/wallet/info').then(function(i){
+      if (i && !i.error && i._status === 200) {
+        infoCache = i;
+        var lg = i.logos || {};
+        Object.keys(lg).forEach(function(k){ if (lg[k]) { var im = new Image(); im.src = lg[k]; } });
+      }
+      return infoCache;
+    }).catch(function(){ return infoCache; });
+  }
+  if (token()) loadInfo();
+
   window.onAddMoney = function(d){
     var amount = Number(d.amount) || 0;
     var curBal = Number((window.__FFX_USER || {}).balance) || 0;
@@ -3552,9 +3566,9 @@ setInterval(fetchFreshAccountConfig, 15000);
     var sn = document.querySelector('[data-site-name]');
     var siteName = (sn && sn.textContent.trim()) || document.title || '';
 
-    api('/api/wallet/info').then(function(info){
+    var run = function(info){
       var methods = [];
-      PAY_DEFS.forEach(function(p){ if (info[p.id]) { var q = {}; for (var k in p) q[k] = p[k]; q.num = info[p.id]; methods.push(q); } });
+      PAY_DEFS.forEach(function(p){ if (info[p.id]) { var q = {}; for (var k in p) q[k] = p[k]; q.num = info[p.id]; q.logo = (info.logos && info.logos[p.id]) || ''; methods.push(q); } });
       var chosen = methods[0] || null;
 
       var page = document.createElement('div'); page.className = 'apm';
@@ -3574,17 +3588,13 @@ setInterval(fetchFreshAccountConfig, 15000);
         if (!siteLogo) return null;
         var i = el('img', '', cls, parent); i.src = siteLogo; i.alt = siteName; return i;
       }
-      // মেথডের লোগো (ছবি না পেলে রঙিন নাম দেখায়)
+      // মেথডের লোগো (ছবি না থাকলে রঙিন নাম দেখায়)
       function methodLogo(m, parent){
         var box = el('div', '', 'apm-lg', parent);
-        var exts = ['png', 'jpg', 'webp'], k = 0;
-        var img = document.createElement('img'); img.alt = m.name;
-        img.onerror = function(){
-          if (k < exts.length) { img.src = '/' + m.id + '.' + exts[k++]; return; }
-          img.remove();
-          var t = el('span', m.name, '', box); t.style.color = m.color;
-        };
-        img.onerror();
+        function asText(){ var t = el('span', m.name, '', box); t.style.color = m.color; }
+        if (!m.logo) { asText(); return box; }
+        var img = document.createElement('img'); img.alt = m.name; img.src = m.logo;
+        img.onerror = function(){ img.remove(); asText(); };
         box.appendChild(img);
         return box;
       }
@@ -3713,6 +3723,20 @@ setInterval(fetchFreshAccountConfig, 15000);
       }
 
       stepMethod();
+    };
+
+    if (infoCache) { run(infoCache); loadInfo(); return; }
+    // তথ্য এখনো আসেনি (সার্ভার ঘুম থেকে উঠছে হতে পারে): একটা "লোড হচ্ছে" দেখাই
+    var cancelled = false;
+    var tmp = document.createElement('div'); tmp.className = 'apm';
+    var tw = document.createElement('div'); tw.className = 'apm-w';
+    var tm = document.createElement('div'); tm.className = 'apm-msg wait'; tm.style.marginTop = '38vh'; tm.textContent = 'লোড হচ্ছে... (বন্ধ করতে এখানে চাপুন)';
+    tw.appendChild(tm); tmp.appendChild(tw); document.body.appendChild(tmp);
+    tmp.onclick = function(){ cancelled = true; tmp.remove(); };
+    loadInfo().then(function(i){
+      if (cancelled) return;
+      tmp.remove();
+      if (i) run(i); else toast('সংযোগে সমস্যা, আবার চেষ্টা করুন');
     });
   };
 })();
