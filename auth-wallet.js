@@ -24,6 +24,7 @@ const ADMIN_KEY = env.ADMIN_KEY || '';
 const SMS_SECRET = env.SMS_SECRET || '';
 const BKASH_NUMBER = env.BKASH_NUMBER || '';
 const NAGAD_NUMBER = env.NAGAD_NUMBER || '';
+const ROCKET_NUMBER = env.ROCKET_NUMBER || '';
 
 // Google Client ID (আসল ID না থাকলে Google বাটন নিজে থেকেই বন্ধ থাকবে)
 const RAW_GID = (env.GOOGLE_CLIENT_ID || env['GOOGLE-ID'] || '').trim();
@@ -267,7 +268,7 @@ routes['GET /api/me'] = async (req, res) => {
 };
 
 routes['GET /api/wallet/info'] = async (req, res) => {
-  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER });
+  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER });
 };
 
 routes['POST /api/wallet/deposit'] = async (req, res) => {
@@ -285,6 +286,16 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
     return sendJson(res, 400, { error: 'পেমেন্ট মাধ্যম বেছে নিন' });
   if (!/^[A-Z0-9]{6,20}$/.test(trxId))
     return sendJson(res, 400, { error: 'সঠিক Transaction ID দিন' });
+
+  // একই ইউজার একই TrxID দিয়ে আবার "ভেরিফাই" চাপলে নতুন করে যাচাই হয় (নতুন অনুরোধ তৈরি হয় না)
+  const existing = await Deposit.findOne({ trxId });
+  if (existing) {
+    if (String(existing.userId) !== uid) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
+    if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, message: 'টাকা আগেই যোগ হয়ে গেছে' });
+    if (existing.status === 'rejected') return sendJson(res, 409, { error: 'এই অনুরোধ বাতিল হয়েছে, সাপোর্টে যোগাযোগ করুন' });
+    const again = await tryMatch(trxId);
+    return sendJson(res, 200, { ok: true, approved: again, message: again ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'এখনো পেমেন্ট পাওয়া যায়নি' });
+  }
 
   const pending = await Deposit.countDocuments({ userId: uid, status: 'pending' });
   if (pending >= 5) return sendJson(res, 429, { error: 'আগের অনুরোধগুলো Approve হওয়া পর্যন্ত অপেক্ষা করুন' });
