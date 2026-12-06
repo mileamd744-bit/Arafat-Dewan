@@ -28,6 +28,7 @@ const BKASH_NUMBER = env.BKASH_NUMBER || '';
 const NAGAD_NUMBER = env.NAGAD_NUMBER || '';
 const ROCKET_NUMBER = env.ROCKET_NUMBER || '';
 const UPAY_NUMBER = env.UPAY_NUMBER || '';
+const VERIFY_WAIT_MS = Number(env.VERIFY_WAIT_MS) || 9000;   // ভেরিফাই চাপলে SMS-এর জন্য এত মিলিসেকেন্ড অপেক্ষা
 
 // Google Client ID (আসল ID না থাকলে Google বাটন নিজে থেকেই বন্ধ থাকবে)
 const RAW_GID = (env.GOOGLE_CLIENT_ID || env['GOOGLE-ID'] || '').trim();
@@ -92,6 +93,25 @@ function readJson(req, limit) {
     req.on('end', () => {
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
       catch (e) { reject(new Error('bad_json')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+// SMS অ্যাপ JSON, ফর্ম বা সাধারণ লেখা, যেভাবেই পাঠাক সেটা পড়ে নেয়
+function readAnyBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 32 * 1024) { reject(new Error('too_large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      try { const j = JSON.parse(raw || '{}'); resolve(j && typeof j === 'object' ? j : { text: String(j) }); return; } catch (e) {}
+      if (/^[^=\s&]+=/.test(raw)) { resolve(Object.fromEntries(new URLSearchParams(raw))); return; }
+      resolve({ text: raw });
     });
     req.on('error', reject);
   });
@@ -213,6 +233,20 @@ async function tryMatch(trxId) {
   return true;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ভেরিফাই চাপলে কয়েক সেকেন্ড ধরে বারবার মিলিয়ে দেখে (SMS একটু পরে এলেও ধরা পড়ে)
+async function waitForMatch(trxId) {
+  const end = Date.now() + VERIFY_WAIT_MS;
+  for (;;) {
+    if (await tryMatch(trxId)) return true;
+    // অপেক্ষার মধ্যে SMS এসে গিয়ে অন্য দিক থেকে (webhook) আগেই Approve হয়ে গেলেও সেটা ধরি
+    const dep = await Deposit.findOne({ trxId });
+    if (dep && dep.status === 'approved') return true;
+    if (Date.now() + 1500 > end) return false;
+    await sleep(1500);
+  }
+}
+
 /* ---------- রাউট ---------- */
 const routes = {};
 
@@ -314,7 +348,7 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
     if (String(existing.userId) !== uid) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
     if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, message: 'টাকা আগেই যোগ হয়ে গেছে' });
     if (existing.status === 'rejected') return sendJson(res, 409, { error: 'এই অনুরোধ বাতিল হয়েছে, সাপোর্টে যোগাযোগ করুন' });
-    const again = await tryMatch(trxId);
+    const again = await waitForMatch(trxId);
     return sendJson(res, 200, { ok: true, approved: again, message: again ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'এখনো পেমেন্ট পাওয়া যায়নি' });
   }
 
@@ -327,7 +361,7 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
     if (e.code === 11000) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
     throw e;
   }
-  const approved = await tryMatch(trxId);   // SMS আগেই এসে থাকলে এখনই যোগ হয়ে যাবে
+  const approved = await waitForMatch(trxId);   // SMS আগেই বা কয়েক সেকেন্ডের মধ্যে এলে যোগ হয়ে যাবে
   sendJson(res, 200, {
     ok: true,
     approved,
@@ -349,12 +383,18 @@ routes['POST /api/sms/webhook'] = async (req, res) => {
   if (!allow(req, 'sms', 60, 60 * 1000)) return tooMany(res);
 
   const q = new URL(req.url, 'http://x').searchParams;
-  if (!safeEq(req.headers['x-sms-secret'] || q.get('key') || '', SMS_SECRET))
-    return sendJson(res, 401, { error: 'ভুল কী' });
+  const bearer = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');
+  const given = req.headers['x-sms-secret'] || req.headers['x-sms-key'] || req.headers['x-api-key'] || bearer || q.get('key') || '';
+  if (!safeEq(given, SMS_SECRET)) return sendJson(res, 401, { error: 'ভুল কী' });
 
-  const b = await readJson(req);
-  const from = String(b.from || b.sender || b.address || '');
-  const text = String(b.text || b.message || b.body || b.content || '');
+  const b = await readAnyBody(req);
+  const pick = (...keys) => {
+    for (const k of keys) if (b[k] != null && b[k] !== '') return String(b[k]);
+    for (const k of keys) if (q.get(k)) return q.get(k);
+    return '';
+  };
+  const from = pick('from', 'sender', 'address', 'number', 'phone', 'originatingAddress');
+  const text = pick('text', 'message', 'body', 'content', 'sms', 'msg');
   const p = parseSms(from, text);
   if (!p) {
     console.log('[wallet] sms ইগনোর (চেনা যায়নি). from=%s', from);

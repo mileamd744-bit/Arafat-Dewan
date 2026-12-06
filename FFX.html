@@ -3712,11 +3712,11 @@ setInterval(fetchFreshAccountConfig, 15000);
         verify.onclick = function(){
           var t = trx.value.trim().toUpperCase();
           if (t.length < 6) { msg.className = 'apm-msg err'; msg.textContent = 'সঠিক Transaction ID দিন'; return; }
-          verify.disabled = true; msg.className = 'apm-msg wait'; msg.textContent = 'যাচাই হচ্ছে...';
+          verify.disabled = true; msg.className = 'apm-msg wait'; msg.textContent = 'পেমেন্ট যাচাই হচ্ছে... (১০ সেকেন্ড পর্যন্ত লাগতে পারে)';
           api('/api/wallet/deposit', {amount: amount, method: m.id, trxId: t}).then(function(r){
             verify.disabled = false;
             if (r.ok && r.approved) { close(); toast('টাকা ব্যালেন্সে যোগ হয়েছে'); setTimeout(home, 1200); }
-            else if (r.ok) { msg.className = 'apm-msg wait'; msg.textContent = 'এখনো পেমেন্ট পাওয়া যায়নি। ৫-১০ সেকেন্ড পর আবার ভেরিফাই চাপুন। টাকা এলে নিজে নিজেই ব্যালেন্সে যোগ হয়ে যাবে।'; }
+            else if (r.ok) { msg.className = 'apm-msg err'; msg.textContent = 'ভেরিফাই ব্যর্থ: এই Transaction ID-র পেমেন্ট এখনো পাওয়া যায়নি। ID ঠিক আছে কিনা দেখে ৫-১০ সেকেন্ড পর আবার ভেরিফাই চাপুন। পেমেন্ট করা হয়ে থাকলে টাকা পরে নিজে নিজেই যোগ হয়ে যাবে।'; }
             else { msg.className = 'apm-msg err'; msg.textContent = r.error || 'সমস্যা হয়েছে'; }
           }).catch(function(){ verify.disabled = false; msg.className = 'apm-msg err'; msg.textContent = 'সার্ভারের সাথে যোগাযোগ হচ্ছে না'; });
         };
