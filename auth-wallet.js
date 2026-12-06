@@ -25,6 +25,7 @@ const SMS_SECRET = env.SMS_SECRET || '';
 const BKASH_NUMBER = env.BKASH_NUMBER || '';
 const NAGAD_NUMBER = env.NAGAD_NUMBER || '';
 const ROCKET_NUMBER = env.ROCKET_NUMBER || '';
+const UPAY_NUMBER = env.UPAY_NUMBER || '';
 
 // Google Client ID (আসল ID না থাকলে Google বাটন নিজে থেকেই বন্ধ থাকবে)
 const RAW_GID = (env.GOOGLE_CLIENT_ID || env['GOOGLE-ID'] || '').trim();
@@ -56,7 +57,7 @@ if (ENABLED) {
   Deposit = mongoose.model('Deposit', new mongoose.Schema({
     userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
     amount: { type: Number, required: true },
-    method: { type: String, enum: ['bkash', 'nagad', 'rocket'], required: true },
+    method: { type: String, enum: ['bkash', 'nagad', 'rocket', 'upay'], required: true },
     trxId: { type: String, required: true, unique: true },  // একই TrxID দুইবার নয়
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
   }, { timestamps: true }));
@@ -165,6 +166,7 @@ function parseSms(from, text) {
   if (/bkash/.test(f)) method = 'bkash';
   else if (/nagad/.test(f)) method = 'nagad';
   else if (/rocket|16216/.test(f)) method = 'rocket';
+  else if (/upay/.test(f)) method = 'upay';
   if (!method) return null;                                    // অচেনা প্রেরক
 
   if (!/received|cash\s?in|পেয়েছেন/i.test(t)) return null;       // "টাকা এসেছে" ধরনের SMS নয়
@@ -268,7 +270,7 @@ routes['GET /api/me'] = async (req, res) => {
 };
 
 routes['GET /api/wallet/info'] = async (req, res) => {
-  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER });
+  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER });
 };
 
 routes['POST /api/wallet/deposit'] = async (req, res) => {
@@ -282,7 +284,7 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
   const trxId = String(b.trxId || '').trim().toUpperCase();
   if (!Number.isFinite(amount) || amount < 10 || amount > 50000)
     return sendJson(res, 400, { error: 'পরিমাণ ১০ থেকে ৫০,০০০ টাকার মধ্যে দিন' });
-  if (!['bkash', 'nagad', 'rocket'].includes(method))
+  if (!['bkash', 'nagad', 'rocket', 'upay'].includes(method))
     return sendJson(res, 400, { error: 'পেমেন্ট মাধ্যম বেছে নিন' });
   if (!/^[A-Z0-9]{6,20}$/.test(trxId))
     return sendJson(res, 400, { error: 'সঠিক Transaction ID দিন' });

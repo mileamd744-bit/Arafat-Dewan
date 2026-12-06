@@ -952,46 +952,56 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .dpm .ok:disabled{opacity:.6}
 </style>
 <style>
-.apm{position:fixed;inset:0;z-index:9999;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;color:var(--tx);padding-bottom:170px}
-.apm *{box-sizing:border-box}
-.apm-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:12px;padding:12px 14px;background:#fff;border-bottom:1px solid var(--bd)}
-.apm-back{width:40px;height:40px;border-radius:50%;border:1.5px solid var(--v);background:#fff;color:var(--v);font-size:20px;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;font-family:inherit}
-.apm-top b{font-size:17px}
-.apm-wrap{max-width:520px;margin:0 auto;padding:14px}
-.apm-bal{background:var(--g);color:#fff;border-radius:20px;padding:16px 18px;box-shadow:0 12px 26px -12px rgba(37,99,235,.7)}
-.apm-bal small{display:block;opacity:.85;font-size:13px}
-.apm-bal strong{font-size:28px;font-weight:800}
-.apm-h{font-size:12px;font-weight:800;letter-spacing:.9px;color:var(--mu);margin:18px 2px 8px;text-transform:uppercase}
+.apm{position:fixed;inset:0;z-index:9999;background:var(--bg);overflow-y:auto;-webkit-overflow-scrolling:touch;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif;color:var(--tx);padding:14px 14px 150px}
+.apm *{box-sizing:border-box;font-family:inherit}
+.apm-w{max-width:520px;margin:0 auto}
+.apm-home{width:46px;height:46px;border-radius:50%;border:1.5px solid var(--v);background:#fff;color:var(--v);display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 6px 16px -8px rgba(37,99,235,.6);font-size:22px;line-height:1}
+.apm-logo{display:block;width:92px;height:92px;border-radius:50%;object-fit:cover;margin:2px auto 12px;border:3px solid #fff;box-shadow:0 8px 22px -8px rgba(37,99,235,.55)}
+.apm-name{text-align:center;font-size:22px;font-weight:800;line-height:1.3;margin:0 6px}
+.apm-pill{display:block;margin:14px auto 0;width:max-content;padding:11px 26px;border-radius:999px;background:var(--g);color:#fff;font-weight:800;font-size:16px;box-shadow:0 10px 22px -10px rgba(37,99,235,.85)}
+.apm-balbox{margin-top:16px;text-align:center;border:1.5px solid var(--bd);border-radius:18px;background:#fff;padding:16px;color:var(--mu);font-weight:600}
+.apm-balbox b{color:var(--v);font-size:18px}
+.apm-title{font-size:19px;font-weight:800;margin:22px 4px 6px}
+.apm-sub{font-size:13px;font-weight:800;letter-spacing:.9px;color:var(--mu);margin:14px 6px 10px}
 .apm-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.apm-m{position:relative;display:flex;align-items:center;justify-content:center;height:80px;border-radius:16px;border:1.5px solid var(--bd);background:#fff;cursor:pointer;font-family:inherit;transition:.2s}
-.apm-m.on{border-color:var(--v);box-shadow:0 0 0 3px rgba(37,99,235,.15)}
-.apm-m .lg{font-weight:900;font-size:21px;letter-spacing:-.3px}
-.apm-m .ck{position:absolute;top:-8px;right:-6px;width:24px;height:24px;border-radius:50%;background:var(--v);color:#fff;font-size:13px;display:none;align-items:center;justify-content:center;border:2px solid #fff}
+.apm-m{position:relative;display:flex;align-items:center;justify-content:center;height:104px;border-radius:20px;border:1.5px solid var(--bd);background:#fff;cursor:pointer;padding:12px;transition:.2s}
+.apm-m.on{border-color:var(--v);box-shadow:0 0 0 3px rgba(37,99,235,.18)}
+.apm-m .ck{position:absolute;top:-8px;right:-6px;width:26px;height:26px;border-radius:50%;background:var(--v);color:#fff;font-size:14px;display:none;align-items:center;justify-content:center;border:2px solid #fff}
 .apm-m.on .ck{display:flex}
-.apm-row{display:flex;justify-content:space-between;align-items:center;background:#fff;border:1.5px solid var(--bd);border-radius:14px;padding:14px 16px;margin-top:16px;font-weight:600}
-.apm-row b{color:var(--v);font-size:18px}
-.apm-bar{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:26px 14px calc(12px + env(safe-area-inset-bottom,0px));background:linear-gradient(180deg,rgba(245,248,255,0),var(--bg) 38%)}
-.apm-btn{display:block;width:100%;max-width:520px;margin:8px auto 0;height:52px;border:0;border-radius:14px;background:var(--g);color:#fff;font:700 16px Inter,"Noto Sans Bengali",system-ui,sans-serif;cursor:pointer;box-shadow:0 10px 22px -10px rgba(37,99,235,.85)}
-.apm-btn:disabled{opacity:.6}
-.apm-btn.line{background:#fff;color:var(--v);border:1.5px solid var(--v);box-shadow:none}
-.apm-hero{display:flex;align-items:center;gap:14px;background:var(--g);color:#fff;border-radius:20px;padding:16px;box-shadow:0 12px 26px -12px rgba(37,99,235,.7)}
-.apm-hero .ic{flex:none;width:62px;height:62px;border-radius:18px;background:rgba(255,255,255,.18);display:flex;align-items:center;justify-content:center}
-.apm-hero h3{margin:0;font-size:18px;line-height:1.3}
-.apm-hero p{margin:3px 0 0;opacity:.9;font-size:13px}
-.apm-amt{text-align:center;font-size:36px;font-weight:900;color:var(--v);margin:16px 0 0}
-.apm-lab{font-weight:800;text-align:center;margin:12px 0 8px}
-.apm-in{width:100%;height:52px;border-radius:14px;border:1.5px solid var(--bd);background:#fff;padding:0 14px;font-size:16px;font-family:inherit;color:var(--tx);text-transform:uppercase}
-.apm-in:focus{outline:none;border-color:var(--v)}
-.apm-in::placeholder{text-transform:none;color:#98a2b3}
-.apm-card{background:#fff;border:1.5px solid var(--bd);border-radius:16px;padding:4px 14px;margin-top:14px}
-.apm-li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:11px 0;border-bottom:1px solid var(--bd);font-size:14px;line-height:1.5}
+.apm-lg{display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+.apm-lg img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+.apm-lg span{font-weight:900;font-size:22px;letter-spacing:-.3px}
+.apm-pay{position:fixed;left:0;right:0;bottom:0;z-index:3;height:76px;border:0;border-radius:30px 30px 0 0;background:var(--g);color:#fff;font-weight:800;font-size:19px;box-shadow:0 -10px 30px -12px rgba(37,99,235,.6);cursor:pointer;padding-bottom:env(safe-area-inset-bottom,0px)}
+.apm-pay:disabled{opacity:.6}
+.apm-card{display:flex;align-items:center;justify-content:center;gap:14px;background:#fff;border:1.5px solid var(--bd);border-radius:22px;margin-top:14px;padding:14px 18px;min-height:84px}
+.apm-card .apm-lg{height:70px}
+.apm-card img.s{flex:none;width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid var(--bd)}
+.apm-card .sn{flex:1;font-size:19px;font-weight:800;line-height:1.35}
+.apm-amt{font-size:34px;font-weight:900;color:var(--v)}
+.apm-panel{margin-top:14px;border-radius:26px;padding:14px;background:linear-gradient(160deg,#3b82f6,#1d4ed8);color:#fff;box-shadow:0 16px 34px -16px rgba(29,78,216,.8)}
+.apm-ill{display:flex;align-items:center;gap:12px;background:#fff;color:var(--tx);border-radius:20px;padding:12px}
+.apm-phone{flex:none;width:46%}
+.apm-phone svg{display:block;width:100%;height:auto}
+.apm-ilt{flex:1;min-width:0}
+.apm-ilt .a{font-size:23px;font-weight:900;line-height:1.15}
+.apm-ilt .b{margin:8px 0;padding:8px 10px;border-radius:999px;background:var(--v);color:#fff;font-weight:900;font-size:17px;text-align:center}
+.apm-ilt .c{display:inline-block;padding:6px 16px;border-radius:8px;background:#fde047;color:#111827;font-weight:900;font-size:20px;transform:rotate(-2deg)}
+.apm-lab{text-align:center;font-size:19px;font-weight:800;margin:18px 0 10px}
+.apm-inp{width:100%;height:54px;border-radius:16px;border:2px solid rgba(255,255,255,.55);background:#0b1b4d;color:#fff;padding:0 14px;font-size:16px;text-transform:uppercase}
+.apm-inp::placeholder{color:#a9bde8;text-transform:none}
+.apm-inp:focus{outline:none;border-color:#fff}
+.apm-ul{margin:10px 2px 2px}
+.apm-li{position:relative;display:block;padding:13px 0 13px 22px;border-bottom:1px solid rgba(255,255,255,.28);font-size:15px;line-height:1.7}
 .apm-li:last-child{border-bottom:0}
-.apm-li:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--v);flex:none}
-.apm-chip{display:inline-flex;align-items:center;background:#eff6ff;color:var(--v);border-radius:10px;padding:5px 10px;font-weight:800;font-size:15px;letter-spacing:.3px}
-.apm-cp{border:0;background:var(--v);color:#fff;border-radius:8px;padding:6px 11px;font:700 12px Inter,"Noto Sans Bengali",system-ui,sans-serif;cursor:pointer}
-.apm-msg{min-height:22px;text-align:center;font-size:14px;line-height:1.5;margin:12px 4px 0}
+.apm-li:before{content:"";position:absolute;left:3px;top:23px;width:8px;height:8px;border-radius:50%;background:#fff}
+.apm-chip{display:inline-block;margin:2px 8px 2px 4px;background:#0b1b4d;color:#fde047;border-radius:12px;padding:6px 12px;font-weight:900;font-size:17px;letter-spacing:.4px;border:1.5px solid rgba(255,255,255,.2)}
+.apm-cp{margin:2px 0;border:1.5px solid rgba(255,255,255,.2);background:#0b1b4d;color:#fff;border-radius:12px;padding:8px 16px;font-weight:800;font-size:14px;cursor:pointer}
+.apm-msg{min-height:22px;text-align:center;font-size:14px;line-height:1.5;margin:14px 4px 0}
 .apm-msg.err{color:#d92d20}
 .apm-msg.wait{color:#b54708}
+.apm-btn{display:block;width:100%;height:54px;margin-top:12px;border:0;border-radius:16px;background:var(--g);color:#fff;font-weight:800;font-size:17px;cursor:pointer;box-shadow:0 10px 22px -10px rgba(37,99,235,.85)}
+.apm-btn:disabled{opacity:.6}
+.apm-btn.line{background:#fff;color:var(--v);border:2px solid var(--v);box-shadow:none}
 </style>
 </head>
 <body>
@@ -3525,14 +3535,25 @@ setInterval(fetchFreshAccountConfig, 15000);
   }).catch(function(){});
 
   // ---- Add Money: মেথড বেছে Send Money করে TrxID দিয়ে ভেরিফাই ----
+  // মেথডের লোগো: রিপোর মূল ফোল্ডারে bkash.png, nagad.png, rocket.png, upay.png রাখলে নিজে থেকেই আসবে
+  var PAY_DEFS = [
+    {id:'bkash',  name:'bKash',  bn:'বিকাশ', color:'#e2136e'},
+    {id:'nagad',  name:'Nagad',  bn:'নগদ',   color:'#f6921e'},
+    {id:'rocket', name:'Rocket', bn:'রকেট',  color:'#8c3494'},
+    {id:'upay',   name:'Upay',   bn:'উপায়',  color:'#f5b800'}
+  ];
+
   window.onAddMoney = function(d){
     var amount = Number(d.amount) || 0;
     var curBal = Number((window.__FFX_USER || {}).balance) || 0;
+    var sl = document.querySelector('[data-site-logo]');
+    var siteLogo = sl ? sl.getAttribute('src') : '';
+    var sn = document.querySelector('[data-site-name]');
+    var siteName = (sn && sn.textContent.trim()) || document.title || '';
+
     api('/api/wallet/info').then(function(info){
       var methods = [];
-      if (info.bkash)  methods.push({id:'bkash',  name:'bKash',  num:info.bkash,  color:'#e2136e'});
-      if (info.nagad)  methods.push({id:'nagad',  name:'Nagad',  num:info.nagad,  color:'#f6921e'});
-      if (info.rocket) methods.push({id:'rocket', name:'Rocket', num:info.rocket, color:'#8c3494'});
+      PAY_DEFS.forEach(function(p){ if (info[p.id]) methods.push({id:p.id, name:p.name, bn:p.bn, color:p.color, num:info[p.id]}); });
       var chosen = methods[0] || null;
 
       var page = document.createElement('div'); page.className = 'apm';
@@ -3540,7 +3561,7 @@ setInterval(fetchFreshAccountConfig, 15000);
       document.body.style.overflow = 'hidden';
       document.body.appendChild(page);
       function close(){ document.body.style.overflow = prevOverflow; page.remove(); }
-      function clearPage(){ while (page.firstChild) page.removeChild(page.firstChild); }
+      function clearPage(){ while (page.firstChild) page.removeChild(page.firstChild); page.scrollTop = 0; }
       function el(tag, text, cls, parent){
         var e = document.createElement(tag);
         if (text) e.textContent = text;
@@ -3548,10 +3569,23 @@ setInterval(fetchFreshAccountConfig, 15000);
         (parent || page).appendChild(e);
         return e;
       }
-      function top(title, onBack){
-        var bar = el('div', '', 'apm-top');
-        var b = el('button', '←', 'apm-back', bar); b.onclick = onBack;
-        el('b', title, '', bar);
+      function siteLogoEl(cls, parent){
+        if (!siteLogo) return null;
+        var i = el('img', '', cls, parent); i.src = siteLogo; i.alt = siteName; return i;
+      }
+      // মেথডের লোগো (ছবি না পেলে রঙিন নাম দেখায়)
+      function methodLogo(m, parent){
+        var box = el('div', '', 'apm-lg', parent);
+        var exts = ['png', 'jpg', 'webp'], k = 0;
+        var img = document.createElement('img'); img.alt = m.name;
+        img.onerror = function(){
+          if (k < exts.length) { img.src = '/' + m.id + '.' + exts[k++]; return; }
+          img.remove();
+          var t = el('span', m.name, '', box); t.style.color = m.color;
+        };
+        img.onerror();
+        box.appendChild(img);
+        return box;
       }
       function copyText(t, btn){
         function done(){ btn.textContent = 'কপি হয়েছে'; setTimeout(function(){ btn.textContent = 'কপি'; }, 1500); }
@@ -3560,26 +3594,44 @@ setInterval(fetchFreshAccountConfig, 15000);
         try { document.execCommand('copy'); } catch (e) {}
         ta.remove(); done();
       }
+      function illSvg(name){
+        var tile = function(x, y){ return '<rect x="' + x + '" y="' + y + '" width="30" height="30" rx="9" fill="#e6efff"/>'; };
+        return '<svg viewBox="0 0 170 158" xmlns="http://www.w3.org/2000/svg">' +
+          '<rect x="2" y="2" width="166" height="154" rx="12" fill="#fff" stroke="#cfe0ff" stroke-width="2"/>' +
+          '<path d="M2 14a12 12 0 0 1 12-12h142a12 12 0 0 1 12 12v12H2z" fill="#2563eb"/>' +
+          '<text x="12" y="20" font-size="12" font-weight="800" fill="#fff">' + name + '</text>' +
+          tile(15, 44) + tile(125, 44) + tile(15, 104) + tile(70, 104) + tile(125, 104) +
+          '<circle cx="85" cy="58" r="25" fill="#fff" stroke="#2563eb" stroke-width="3"/>' +
+          '<g transform="translate(73 46)" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></g>' +
+          '<text x="85" y="98" font-size="10" font-weight="800" fill="#2563eb" text-anchor="middle">সেন্ড মানি</text>' +
+          '<path d="M150 100C132 104 118 88 110 72" fill="none" stroke="#ef4444" stroke-width="4.5" stroke-linecap="round"/>' +
+          '<polygon points="103,63 120,68 107,80" fill="#ef4444"/>' +
+          '</svg>';
+      }
 
       // ---------- ধাপ ১: পেমেন্ট মেথড ----------
       function stepMethod(){
         clearPage();
-        top('টাকা যোগ করুন', close);
-        var wrap = el('div', '', 'apm-wrap');
-        var bal = el('div', '', 'apm-bal', wrap);
-        el('small', 'বর্তমান ব্যালেন্স', '', bal);
-        el('strong', curBal + '৳', '', bal);
+        var w = el('div', '', 'apm-w');
+        var home = el('button', '', 'apm-home', w);
+        home.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>';
+        home.onclick = close;
 
-        el('div', 'পেমেন্ট মেথড', 'apm-h', wrap);
-        el('div', 'MOBILE BANKING', 'apm-h', wrap).style.marginTop = '0';
-        var grid = el('div', '', 'apm-grid', wrap);
-        if (!methods.length) {
-          el('div', 'এখন পেমেন্ট নম্বর সেট করা নেই, একটু পরে চেষ্টা করুন।', 'apm-msg err', wrap);
-        }
+        siteLogoEl('apm-logo', w);
+        el('div', siteName, 'apm-name', w);
+        el('div', 'টাকা যোগ করুন', 'apm-pill', w);
+        var bal = el('div', 'বর্তমান ব্যালেন্স: ', 'apm-balbox', w);
+        el('b', curBal + '৳', '', bal);
+
+        el('div', 'পেমেন্ট মেথড', 'apm-title', w);
+        el('div', 'MOBILE BANKING', 'apm-sub', w);
+        var grid = el('div', '', 'apm-grid', w);
+        if (!methods.length) el('div', 'এখন পেমেন্ট নম্বর সেট করা নেই, একটু পরে চেষ্টা করুন।', 'apm-msg err', w);
+
         var cards = [];
         methods.forEach(function(m){
-          var c = el('button', '', 'apm-m' + (m === chosen ? ' on' : ''), grid);
-          var lg = el('span', m.name, 'lg', c); lg.style.color = m.color;
+          var c = el('div', '', 'apm-m' + (m === chosen ? ' on' : ''), grid);
+          methodLogo(m, c);
           el('span', '✓', 'ck', c);
           cards.push(c);
           c.onclick = function(){
@@ -3589,12 +3641,7 @@ setInterval(fetchFreshAccountConfig, 15000);
           };
         });
 
-        var row = el('div', '', 'apm-row', wrap);
-        el('span', 'টাকার পরিমাণ', '', row);
-        el('b', amount + '৳', '', row);
-
-        var bar = el('div', '', 'apm-bar');
-        var go = el('button', 'পে করুন ' + amount + '৳', 'apm-btn', bar);
+        var go = el('button', 'পে করুন ' + amount.toFixed(2), 'apm-pay');
         go.disabled = !methods.length;
         go.onclick = function(){ if (chosen) stepPay(chosen); };
       }
@@ -3602,44 +3649,49 @@ setInterval(fetchFreshAccountConfig, 15000);
       // ---------- ধাপ ২: Send Money করে TrxID দিয়ে ভেরিফাই ----------
       function stepPay(m){
         clearPage();
-        top(m.name + ' পেমেন্ট', stepMethod);
-        var wrap = el('div', '', 'apm-wrap');
+        var w = el('div', '', 'apm-w');
+        var back = el('button', '←', 'apm-home', w);
+        back.onclick = stepMethod;
 
-        var hero = el('div', '', 'apm-hero', wrap);
-        var ic = el('div', '', 'ic', hero);
-        ic.innerHTML = '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>';
-        var tx = el('div', '', '', hero);
-        el('h3', m.name + ' থেকে সেন্ড মানি করুন', '', tx);
-        el('p', 'নিচের নম্বরে ঠিক এই পরিমাণ টাকা পাঠান', '', tx);
+        var c1 = el('div', '', 'apm-card', w);
+        methodLogo(m, c1);
 
-        el('div', amount + '৳', 'apm-amt', wrap);
+        var c2 = el('div', '', 'apm-card', w);
+        siteLogoEl('s', c2);
+        el('div', siteName, 'sn', c2);
 
-        el('div', 'ট্রানজেকশন আইডি দিন', 'apm-lab', wrap);
-        var trx = el('input', '', 'apm-in', wrap);
+        var c3 = el('div', '', 'apm-card', w);
+        el('div', '৳ ' + amount, 'apm-amt', c3);
+
+        var panel = el('div', '', 'apm-panel', w);
+        var ill = el('div', '', 'apm-ill', panel);
+        var ph = el('div', '', 'apm-phone', ill); ph.innerHTML = illSvg(m.name);
+        var it = el('div', '', 'apm-ilt', ill);
+        el('div', m.bn + ' থেকে', 'a', it);
+        el('div', 'সেন্ড মানি', 'b', it);
+        el('div', 'করুন', 'c', it);
+
+        el('div', 'ট্রানজেকশন আইডি দিন', 'apm-lab', panel);
+        var trx = el('input', '', 'apm-inp', panel);
         trx.placeholder = 'Transaction ID / Reference';
         trx.maxLength = 20; trx.autocapitalize = 'characters'; trx.autocomplete = 'off';
 
-        var card = el('div', '', 'apm-card', wrap);
-        var l1 = el('div', '', 'apm-li', card);
-        l1.appendChild(document.createTextNode('আপনার ' + m.name + ' অ্যাপ বা মেনু খুলুন।'));
-        el('div', 'Send Money-তে চাপুন।', 'apm-li', card);
-        var l3 = el('div', '', 'apm-li', card);
-        l3.appendChild(document.createTextNode('এই নম্বরে টাকা পাঠান:'));
+        var ul = el('div', '', 'apm-ul', panel);
+        el('div', 'আপনার ' + m.name + ' মোবাইল মেনুতে যান অথবা ' + m.name + ' অ্যাপ খুলুন।', 'apm-li', ul);
+        el('div', 'Send Money-তে ক্লিক করুন।', 'apm-li', ul);
+        var l3 = el('div', 'এই নম্বরে টাকা পাঠান।', 'apm-li', ul);
         el('span', m.num, 'apm-chip', l3);
         var cp = el('button', 'কপি', 'apm-cp', l3);
         cp.onclick = function(){ copyText(m.num, cp); };
-        var l4 = el('div', '', 'apm-li', card);
-        l4.appendChild(document.createTextNode('টাকার পরিমাণ:'));
+        var l4 = el('div', 'টাকার পরিমাণ:', 'apm-li', ul);
         el('span', String(amount), 'apm-chip', l4);
-        el('div', 'পেমেন্ট সম্পন্ন করে Transaction ID কপি করুন।', 'apm-li', card);
-        el('div', 'TrxID / Reference লিখে সাবমিট করুন।', 'apm-li', card);
-        el('div', 'পেমেন্ট করার ৫-১০ সেকেন্ড পরে ভেরিফাই করুন।', 'apm-li', card);
+        el('div', 'পেমেন্ট সম্পন্ন করে Transaction ID কপি করুন।', 'apm-li', ul);
+        el('div', 'TrxID / Reference লিখে সাবমিট করুন।', 'apm-li', ul);
+        el('div', 'পেমেন্ট করার ৫-১০ সেকেন্ড পরে ভেরিফাই করুন।', 'apm-li', ul);
 
-        var msg = el('div', '', 'apm-msg', wrap);
-
-        var bar = el('div', '', 'apm-bar');
-        var verify = el('button', 'ভেরিফাই', 'apm-btn', bar);
-        var cancel = el('button', 'পেমেন্ট বাতিল করুন', 'apm-btn line', bar);
+        var msg = el('div', '', 'apm-msg', w);
+        var verify = el('button', 'ভেরিফাই', 'apm-btn', w);
+        var cancel = el('button', 'পেমেন্ট বাতিল করুন', 'apm-btn line', w);
         cancel.onclick = close;
 
         verify.onclick = function(){
