@@ -978,24 +978,24 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .apm-card img.s{flex:none;width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid var(--bd)}
 .apm-card .sn{flex:1;font-size:19px;font-weight:800;line-height:1.35}
 .apm-amt{font-size:34px;font-weight:900;color:var(--v)}
-.apm-panel{margin-top:14px;border-radius:26px;padding:14px;background:linear-gradient(160deg,#3b82f6,#1d4ed8);color:#fff;box-shadow:0 16px 34px -16px rgba(29,78,216,.8)}
+.apm-panel{margin-top:14px;border-radius:26px;padding:14px;background:linear-gradient(160deg,var(--pc,#3b82f6),var(--pc2,#1d4ed8));color:var(--pt,#fff);box-shadow:0 16px 34px -16px var(--pc2,#1d4ed8)}
 .apm-ill{display:flex;align-items:center;gap:12px;background:#fff;color:var(--tx);border-radius:20px;padding:12px}
 .apm-phone{flex:none;width:46%}
 .apm-phone svg{display:block;width:100%;height:auto}
 .apm-ilt{flex:1;min-width:0}
 .apm-ilt .a{font-size:23px;font-weight:900;line-height:1.15}
-.apm-ilt .b{margin:8px 0;padding:8px 10px;border-radius:999px;background:var(--v);color:#fff;font-weight:900;font-size:17px;text-align:center}
+.apm-ilt .b{margin:8px 0;padding:8px 10px;border-radius:999px;background:var(--pa,#2563eb);color:var(--pb,#fff);font-weight:900;font-size:17px;text-align:center}
 .apm-ilt .c{display:inline-block;padding:6px 16px;border-radius:8px;background:#fde047;color:#111827;font-weight:900;font-size:20px;transform:rotate(-2deg)}
 .apm-lab{text-align:center;font-size:19px;font-weight:800;margin:18px 0 10px}
-.apm-inp{width:100%;height:54px;border-radius:16px;border:2px solid rgba(255,255,255,.55);background:#0b1b4d;color:#fff;padding:0 14px;font-size:16px;text-transform:uppercase}
-.apm-inp::placeholder{color:#a9bde8;text-transform:none}
-.apm-inp:focus{outline:none;border-color:#fff}
+.apm-inp{width:100%;height:54px;border-radius:16px;border:2px solid var(--pbd,rgba(255,255,255,.6));background:#111827;color:#fff;padding:0 14px;font-size:16px;text-transform:uppercase}
+.apm-inp::placeholder{color:#9ca3af;text-transform:none}
+.apm-inp:focus{outline:none;border-color:var(--pt,#fff)}
 .apm-ul{margin:10px 2px 2px}
-.apm-li{position:relative;display:block;padding:13px 0 13px 22px;border-bottom:1px solid rgba(255,255,255,.28);font-size:15px;line-height:1.7}
+.apm-li{position:relative;display:block;padding:13px 0 13px 22px;border-bottom:1px solid var(--pd,rgba(255,255,255,.3));font-size:15px;line-height:1.7}
 .apm-li:last-child{border-bottom:0}
-.apm-li:before{content:"";position:absolute;left:3px;top:23px;width:8px;height:8px;border-radius:50%;background:#fff}
-.apm-chip{display:inline-block;margin:2px 8px 2px 4px;background:#0b1b4d;color:#fde047;border-radius:12px;padding:6px 12px;font-weight:900;font-size:17px;letter-spacing:.4px;border:1.5px solid rgba(255,255,255,.2)}
-.apm-cp{margin:2px 0;border:1.5px solid rgba(255,255,255,.2);background:#0b1b4d;color:#fff;border-radius:12px;padding:8px 16px;font-weight:800;font-size:14px;cursor:pointer}
+.apm-li:before{content:"";position:absolute;left:3px;top:23px;width:8px;height:8px;border-radius:50%;background:var(--pt,#fff)}
+.apm-chip{display:inline-block;margin:2px 8px 2px 4px;background:#111827;color:#fde047;border-radius:12px;padding:6px 12px;font-weight:900;font-size:17px;letter-spacing:.4px;border:1.5px solid rgba(255,255,255,.2)}
+.apm-cp{margin:2px 0;border:1.5px solid rgba(255,255,255,.2);background:#111827;color:#fff;border-radius:12px;padding:8px 16px;font-weight:800;font-size:14px;cursor:pointer}
 .apm-msg{min-height:22px;text-align:center;font-size:14px;line-height:1.5;margin:14px 4px 0}
 .apm-msg.err{color:#d92d20}
 .apm-msg.wait{color:#b54708}
@@ -3537,10 +3537,11 @@ setInterval(fetchFreshAccountConfig, 15000);
   // ---- Add Money: মেথড বেছে Send Money করে TrxID দিয়ে ভেরিফাই ----
   // মেথডের লোগো: রিপোর মূল ফোল্ডারে bkash.png, nagad.png, rocket.png, upay.png রাখলে নিজে থেকেই আসবে
   var PAY_DEFS = [
-    {id:'bkash',  name:'bKash',  bn:'বিকাশ', color:'#e2136e'},
-    {id:'nagad',  name:'Nagad',  bn:'নগদ',   color:'#f6921e'},
-    {id:'rocket', name:'Rocket', bn:'রকেট',  color:'#8c3494'},
-    {id:'upay',   name:'Upay',   bn:'উপায়',  color:'#f5b800'}
+    // pc/pc2 = প্যানেলের রং, pt = প্যানেলের লেখা, acc = ছবির রং, pale = হালকা রং, hd = ছবির ওপরের বারের লেখা
+    {id:'bkash',  name:'bKash',  bn:'বিকাশ', color:'#e2136e', pc:'#e2136e', pc2:'#c40f5c', pt:'#ffffff', acc:'#e2136e', pale:'#fde4ef', hd:'#ffffff', line:'rgba(255,255,255,.3)', bd:'rgba(255,255,255,.65)'},
+    {id:'nagad',  name:'Nagad',  bn:'নগদ',   color:'#e8650a', pc:'#f6921e', pc2:'#e8650a', pt:'#ffffff', acc:'#e8650a', pale:'#ffeedd', hd:'#ffffff', line:'rgba(255,255,255,.35)', bd:'rgba(255,255,255,.7)'},
+    {id:'rocket', name:'Rocket', bn:'রকেট',  color:'#8c3494', pc:'#8c3494', pc2:'#6f2877', pt:'#ffffff', acc:'#8c3494', pale:'#f1e2f3', hd:'#ffffff', line:'rgba(255,255,255,.3)', bd:'rgba(255,255,255,.65)'},
+    {id:'upay',   name:'Upay',   bn:'উপায়',  color:'#d97706', pc:'#fbbf24', pc2:'#f59e0b', pt:'#1f2937', acc:'#d97706', pale:'#fff3cf', hd:'#1f2937', line:'rgba(0,0,0,.2)', bd:'rgba(31,41,55,.55)'}
   ];
 
   window.onAddMoney = function(d){
@@ -3553,7 +3554,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 
     api('/api/wallet/info').then(function(info){
       var methods = [];
-      PAY_DEFS.forEach(function(p){ if (info[p.id]) methods.push({id:p.id, name:p.name, bn:p.bn, color:p.color, num:info[p.id]}); });
+      PAY_DEFS.forEach(function(p){ if (info[p.id]) { var q = {}; for (var k in p) q[k] = p[k]; q.num = info[p.id]; methods.push(q); } });
       var chosen = methods[0] || null;
 
       var page = document.createElement('div'); page.className = 'apm';
@@ -3594,16 +3595,16 @@ setInterval(fetchFreshAccountConfig, 15000);
         try { document.execCommand('copy'); } catch (e) {}
         ta.remove(); done();
       }
-      function illSvg(name){
-        var tile = function(x, y){ return '<rect x="' + x + '" y="' + y + '" width="30" height="30" rx="9" fill="#e6efff"/>'; };
+      function illSvg(m){
+        var tile = function(x, y){ return '<rect x="' + x + '" y="' + y + '" width="30" height="30" rx="9" fill="' + m.pale + '"/>'; };
         return '<svg viewBox="0 0 170 158" xmlns="http://www.w3.org/2000/svg">' +
-          '<rect x="2" y="2" width="166" height="154" rx="12" fill="#fff" stroke="#cfe0ff" stroke-width="2"/>' +
-          '<path d="M2 14a12 12 0 0 1 12-12h142a12 12 0 0 1 12 12v12H2z" fill="#2563eb"/>' +
-          '<text x="12" y="20" font-size="12" font-weight="800" fill="#fff">' + name + '</text>' +
+          '<rect x="2" y="2" width="166" height="154" rx="12" fill="#fff" stroke="' + m.pale + '" stroke-width="2"/>' +
+          '<path d="M2 14a12 12 0 0 1 12-12h142a12 12 0 0 1 12 12v12H2z" fill="' + m.pc + '"/>' +
+          '<text x="12" y="20" font-size="12" font-weight="800" fill="' + m.hd + '">' + m.name + '</text>' +
           tile(15, 44) + tile(125, 44) + tile(15, 104) + tile(70, 104) + tile(125, 104) +
-          '<circle cx="85" cy="58" r="25" fill="#fff" stroke="#2563eb" stroke-width="3"/>' +
-          '<g transform="translate(73 46)" fill="none" stroke="#2563eb" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></g>' +
-          '<text x="85" y="98" font-size="10" font-weight="800" fill="#2563eb" text-anchor="middle">সেন্ড মানি</text>' +
+          '<circle cx="85" cy="58" r="25" fill="#fff" stroke="' + m.acc + '" stroke-width="3"/>' +
+          '<g transform="translate(73 46)" fill="none" stroke="' + m.acc + '" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></g>' +
+          '<text x="85" y="98" font-size="10" font-weight="800" fill="' + m.acc + '" text-anchor="middle">সেন্ড মানি</text>' +
           '<path d="M150 100C132 104 118 88 110 72" fill="none" stroke="#ef4444" stroke-width="4.5" stroke-linecap="round"/>' +
           '<polygon points="103,63 120,68 107,80" fill="#ef4444"/>' +
           '</svg>';
@@ -3664,8 +3665,12 @@ setInterval(fetchFreshAccountConfig, 15000);
         el('div', '৳ ' + amount, 'apm-amt', c3);
 
         var panel = el('div', '', 'apm-panel', w);
+        panel.style.setProperty('--pc', m.pc); panel.style.setProperty('--pc2', m.pc2);
+        panel.style.setProperty('--pt', m.pt); panel.style.setProperty('--pa', m.acc);
+        panel.style.setProperty('--pb', m.id === 'upay' ? '#1f2937' : '#ffffff');
+        panel.style.setProperty('--pd', m.line); panel.style.setProperty('--pbd', m.bd);
         var ill = el('div', '', 'apm-ill', panel);
-        var ph = el('div', '', 'apm-phone', ill); ph.innerHTML = illSvg(m.name);
+        var ph = el('div', '', 'apm-phone', ill); ph.innerHTML = illSvg(m);
         var it = el('div', '', 'apm-ilt', ill);
         el('div', m.bn + ' থেকে', 'a', it);
         el('div', 'সেন্ড মানি', 'b', it);
