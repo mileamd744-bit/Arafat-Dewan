@@ -38,7 +38,14 @@ function extract(raw, query) {
   if (parsed && typeof parsed === 'object') pick(parsed);
   else if (/^[\w.\-\[\]]+=/.test(raw)) {
     try { pick(Object.fromEntries(new URLSearchParams(raw))); } catch (_) {}
-  } else text = raw;
+  } else {
+    // JSON ভেঙে গেলে (SMS-এর ভেতরে নতুন লাইন বা " থাকলে অ্যাপ এমন JSON পাঠাতে পারে) হাতে বের করি,
+    // নইলে প্রেরকের নাম হারিয়ে গিয়ে আসল SMS ইগনোর হয়ে যেত।
+    const sm = raw.match(/"(?:sender|from|address)"\s*:\s*"([^"]*)"/);
+    const mm = raw.match(/"(?:message|text|msg|body)"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"[A-Za-z_-]+"\s*:|\}\s*$)/);
+    if (sm) from = sm[1];
+    text = mm ? mm[1] : raw;
+  }
   if (!text && query) pick(Object.fromEntries(query));
   return { text: String(text || ''), from: String(from || '') };
 }
