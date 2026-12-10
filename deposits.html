@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ডিপোজিট Approve</title>
+<style>
+  body{font-family:sans-serif;margin:0;padding:16px;background:#111;color:#eee}
+  input,button{font-size:16px;padding:10px;border-radius:8px;border:0;margin:4px 0}
+  input{width:100%;box-sizing:border-box}
+  button{background:#2e7d32;color:#fff}
+  button.no{background:#c62828}
+  .card{background:#1e1e1e;border-radius:10px;padding:12px;margin:10px 0}
+  .row{display:flex;gap:8px}
+  .row button{flex:1}
+</style>
+</head>
+<body>
+<h2>ডিপোজিট অনুরোধ</h2>
+<input id="key" type="password" placeholder="অ্যাডমিন কী">
+<button onclick="load()">দেখুন</button>
+<div id="list"></div>
+
+<script>
+async function call(path, body) {
+  const r = await fetch(path, {
+    method: body ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json', 'x-admin-key': document.getElementById('key').value },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error || 'সমস্যা হয়েছে');
+  return d;
+}
+
+function esc(s) {
+  const d = document.createElement('div');
+  d.textContent = String(s);
+  return d.innerHTML;
+}
+
+async function load() {
+  const box = document.getElementById('list');
+  try {
+    const items = await call('/api/wallet-admin/pending');
+    if (!items.length) { box.innerHTML = '<p>কোনো অপেক্ষমাণ অনুরোধ নেই</p>'; return; }
+    box.innerHTML = items.map(d => `
+      <div class="card">
+        <b>${esc(d.amount)}৳</b> (${esc(d.method)})<br>
+        TrxID: <b>${esc(d.trxId)}</b><br>
+        ${esc(d.userId?.name || '')} - ${esc(d.userId?.email || '')}
+        <div class="row">
+          <button onclick="act('approve','${esc(d._id)}')">Approve</button>
+          <button class="no" onclick="act('reject','${esc(d._id)}')">Reject</button>
+        </div>
+      </div>`).join('');
+  } catch (e) { box.innerHTML = '<p>' + esc(e.message) + '</p>'; }
+}
+
+async function act(type, id) {
+  if (type === 'approve' && !confirm('নিশ্চিত যে bKash/Nagad-এ টাকা এসেছে?')) return;
+  try { await call('/api/wallet-admin/' + type, { id }); load(); }
+  catch (e) { alert(e.message); }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SMS পরীক্ষা</title>
+<style>
+body{font-family:"Noto Sans Bengali",system-ui,sans-serif;background:#f5f8ff;margin:0;padding:16px;color:#0f172a}
+.w{max-width:480px;margin:0 auto}h1{font-size:20px}label{display:block;font-weight:700;margin:14px 0 6px;font-size:14px}
+input,textarea{width:100%;box-sizing:border-box;border:1.5px solid #cfd8ec;border-radius:12px;padding:12px;font-size:15px;font-family:inherit;background:#fff}
+textarea{height:130px}button{width:100%;margin-top:14px;height:50px;border:0;border-radius:12px;background:#2563eb;color:#fff;font-weight:800;font-size:16px}
+.s{margin-top:8px;font-size:13px;color:#556}.r{margin-top:16px;border-radius:12px;padding:12px 14px;line-height:1.6;font-size:14px;white-space:pre-wrap}
+.ok{background:#dcfce7;border:1.5px solid #86efac}.bad{background:#fee2e2;border:1.5px solid #fca5a5}.wait{background:#fef3c7;border:1.5px solid #fcd34d}
+.t{font-weight:800;font-size:18px;letter-spacing:1px;background:#111827;color:#fde047;border-radius:8px;padding:2px 10px;display:inline-block;margin:4px 0}
+</style></head><body><div class="w">
+<h1>SMS পরীক্ষার পেজ</h1>
+<div class="s">অ্যাপের Test বাটন ছাড়াই সার্ভারে SMS পাঠিয়ে দেখুন। পরীক্ষা শেষে GitHub থেকে এই ফাইল মুছে দেবেন।</div>
+<label>চাবি (SMS_WEBHOOK_KEY)</label><input id="key" type="password" autocomplete="off" placeholder="Render-এ বসানো চাবি">
+<label>প্রেরক (Sender)</label><input id="from" value="bKash">
+<label>মেসেজ</label><textarea id="msg"></textarea>
+<button id="go">সার্ভারে পাঠান</button>
+<div id="out"></div></div>
+<script>
+function genTrx(){var L='ABCDEFGHJKLMNPQRSTUVWXYZ',D='0123456789',a=[],i;for(i=0;i<5;i++)a.push(L[Math.floor(Math.random()*L.length)]);for(i=0;i<5;i++)a.push(D[Math.floor(Math.random()*10)]);
+  for(i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1)),t=a[i];a[i]=a[j];a[j]=t;}return a.join('');}
+var trx=genTrx();
+document.getElementById('msg').value='You have received Tk 10.00 from 01712345678. Fee Tk 0.00. Balance Tk 500.00. TrxID '+trx+' at 08/12/2026 13:30';
+function show(cls,html){var o=document.getElementById('out');o.className='r '+cls;o.innerHTML=html;}
+document.getElementById('go').onclick=function(){
+  var key=document.getElementById('key').value.trim();
+  if(!key){show('bad','আগে চাবি লিখুন');return;}
+  show('wait','পাঠানো হচ্ছে... (সার্ভার ঘুমিয়ে থাকলে ১ মিনিট লাগতে পারে)');
+  fetch('/api/sms-webhook?key='+encodeURIComponent(key),{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({sender:document.getElementById('from').value,message:document.getElementById('msg').value,time:new Date().toISOString()})})
+  .then(function(r){return r.json().catch(function(){return{};}).then(function(d){return{s:r.status,d:d};});})
+  .then(function(x){
+    if(x.s===401)return show('bad','চাবি ভুল। Render-এর SMS_WEBHOOK_KEY আর এখানকার চাবি হুবহু এক হতে হবে।');
+    if(x.s===503)return show('bad','সার্ভারে চাবি সেট করা নেই (SMS_WEBHOOK_KEY)।');
+    if(x.s!==200)return show('bad','সার্ভারের উত্তর: '+x.s+' '+JSON.stringify(x.d));
+    if(x.d.duplicate)return show('wait','এই TrxID-র SMS আগেই ঢুকেছে। পেজ রিফ্রেশ করে নতুন TrxID দিয়ে পাঠান।');
+    if(x.d.ignored)return show('bad','সার্ভার সাড়া দিয়েছে কিন্তু এই SMS চিনতে পারেনি।\\nপ্রেরকের নাম (bKash, Nagad...) আর মেসেজের লেখা দেখুন। মেসেজে "received", "Tk" আর "TrxID" থাকতে হবে।');
+    var m=x.d.matched?('<br>মিলে গেছে: <b>'+x.d.matched+'</b> (টাকা যোগ হয়েছে)'):'<br>এখনো কোনো অপেক্ষমাণ ডিপোজিটের সাথে মেলেনি (স্বাভাবিক)।';
+    show('ok','✓ সার্ভার SMS নিয়েছে।<br>TrxID: <span class="t">'+x.d.trxId+'</span><br>টাকা: '+x.d.amount+' • মেথড: '+x.d.method+m+
+      '<br><br>এবার সাইটে Add Money → ১০ টাকা → bKash → এই TrxID দিয়ে ভেরিফাই চাপুন।');
+  }).catch(function(){show('bad','সার্ভারে পৌঁছানো যায়নি। নেট আর সাইটের ঠিকানা দেখুন।');});
+};
+</script></body></html>

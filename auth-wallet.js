@@ -9,6 +9,8 @@
 
 'use strict';
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const crypto = require('crypto');
 const { promisify } = require('util');
 const scrypt = promisify(crypto.scrypt);
@@ -21,13 +23,12 @@ const env = process.env;
 const MONGODB_URI = env.MONGODB_URI || '';
 const JWT_SECRET = env.JWT_SECRET || '';
 const ADMIN_KEY = env.ADMIN_KEY || '';
-// SMS_WEBHOOK_KEY (LEGEND TOPUP-এর নাম) বা SMS_SECRET — যেকোনো একটা সেট করলেই অটো যাচাই চালু
-if (!(env.SMS_WEBHOOK_KEY || '').trim() && (env.SMS_SECRET || '').trim()) env.SMS_WEBHOOK_KEY = env.SMS_SECRET.trim();
-const SMS_ON = !!(env.SMS_WEBHOOK_KEY || '').trim();
+const SMS_SECRET = env.SMS_SECRET || env.SMS_WEBHOOK_KEY || '';
 const BKASH_NUMBER = env.BKASH_NUMBER || '';
 const NAGAD_NUMBER = env.NAGAD_NUMBER || '';
 const ROCKET_NUMBER = env.ROCKET_NUMBER || '';
 const UPAY_NUMBER = env.UPAY_NUMBER || '';
+const VERIFY_WAIT_MS = Number(env.VERIFY_WAIT_MS) || 9000;   // ভেরিফাই চাপলে SMS-এর জন্য এত মিলিসেকেন্ড অপেক্ষা
 
 // Google Client ID (আসল ID না থাকলে Google বাটন নিজে থেকেই বন্ধ থাকবে)
 const RAW_GID = (env.GOOGLE_CLIENT_ID || env['GOOGLE-ID'] || '').trim();
@@ -48,7 +49,30 @@ if (ENABLED) {
     .then(() => console.log('[wallet] MongoDB যুক্ত হয়েছে'))
     .catch((e) => console.log('[wallet] MongoDB যুক্ত হয়নি:', e.message));
 
-  ({ User, Deposit, SmsPayment } = require('./models'));   // মডেলগুলো models.js-এ
+  User = mongoose.model('User', new mongoose.Schema({
+    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    name: { type: String, default: '', trim: true, maxlength: 60 },
+    passwordHash: { type: String, default: '' },          // শুধু Google দিয়ে ঢুকলে ফাঁকা
+    googleId: { type: String, unique: true, sparse: true },
+    balance: { type: Number, default: 0, min: 0 },
+  }, { timestamps: true }));
+
+  Deposit = mongoose.model('Deposit', new mongoose.Schema({
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    amount: { type: Number, required: true },
+    method: { type: String, enum: ['bkash', 'nagad', 'rocket', 'upay'], required: true },
+    trxId: { type: String, required: true, unique: true },  // একই TrxID দুইবার নয়
+    status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+  }, { timestamps: true }));
+
+  SmsPayment = mongoose.model('SmsPayment', new mongoose.Schema({
+    trxId: { type: String, required: true, unique: true },
+    amount: { type: Number, required: true },
+    method: { type: String, default: '' },
+    sender: { type: String, default: '' },
+    raw: { type: String, default: '' },
+    claimed: { type: Boolean, default: false },
+  }, { timestamps: true }));
 }
 
 /* ---------- ছোট ছোট সাহায্যকারী ---------- */
@@ -69,6 +93,29 @@ function readJson(req, limit) {
     req.on('end', () => {
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
       catch (e) { reject(new Error('bad_json')); }
+    });
+    req.on('error', reject);
+  });
+}
+
+// SMS অ্যাপ JSON, ফর্ম বা সাধারণ লেখা, যেভাবেই পাঠাক সেটা পড়ে নেয়
+function readAnyBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > 32 * 1024) { reject(new Error('too_large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8');
+      try { const j = JSON.parse(raw || '{}'); resolve(j && typeof j === 'object' ? j : { text: String(j) }); return; } catch (e) {}
+      // JSON ভেঙে গেলে (SMS-এর ভেতরে নতুন লাইন বা " থাকলে অ্যাপ এমন পাঠাতে পারে) হাতে বের করি
+      const sm = raw.match(/"(?:sender|from|address)"\s*:\s*"([^"]*)"/);
+      const mm = raw.match(/"(?:message|text|msg|body)"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"[A-Za-z_-]+"\s*:|\}\s*$)/);
+      if (sm || mm) { resolve({ sender: sm ? sm[1] : '', message: mm ? mm[1] : raw }); return; }
+      if (/^[^=\s&]+=/.test(raw)) { resolve(Object.fromEntries(new URLSearchParams(raw))); return; }
+      resolve({ text: raw });
     });
     req.on('error', reject);
   });
@@ -124,6 +171,20 @@ function userIdFrom(req) {
   return safeEq(parts[2], sig(parts[0] + '.' + parts[1])) ? parts[0] : null;
 }
 
+
+// মেথডের লোগো ছবি (bkash.png ইত্যাদি) রিপোতে আছে কিনা দেখে। না থাকলে ফাঁকা দেয়।
+const logoCache = {};
+function logoUrl(id) {
+  const c = logoCache[id];
+  if (c && Date.now() - c.t < 60 * 1000) return c.v;
+  let v = '';
+  for (const ext of ['png', 'jpg', 'jpeg', 'webp', 'svg']) {
+    if (fs.existsSync(path.join(__dirname, id + '.' + ext))) { v = '/' + id + '.' + ext; break; }
+  }
+  logoCache[id] = { v, t: Date.now() };
+  return v;
+}
+
 const isEmail = (e) => typeof e === 'string' && e.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const publicUser = (u) => ({ name: u.name, email: u.email, balance: u.balance });
 const tooMany = (res) => sendJson(res, 429, { error: 'অনেকবার চেষ্টা হয়েছে, কিছুক্ষণ পরে আবার করুন' });
@@ -135,11 +196,60 @@ function adminOnly(req, res) {
   return true;
 }
 
-/* ---------- SMS থেকে অটো যাচাই (আলাদা ফাইলে) ---------- */
-const { check: checkTrxFormat, RULES: TRX_RULES } = require('./trxFormat');
-const { verifyTrx } = require('./paymentVerify');
-const smsHook = require('./smsHook');
-const walletSvc = require('./wallet');
+/* ---------- SMS থেকে অটো যাচাই ---------- */
+// SMS পড়ে মাধ্যম, টাকার অংক আর TrxID বের করে। চেনা না গেলে null দেয় (ইগনোর)।
+function parseSms(from, text) {
+  const f = String(from || '').toLowerCase();
+  const t = String(text || '').replace(/\s+/g, ' ').trim();
+
+  let method = '';
+  if (/bkash/.test(f)) method = 'bkash';
+  else if (/nagad/.test(f)) method = 'nagad';
+  else if (/rocket|16216/.test(f)) method = 'rocket';
+  else if (/upay/.test(f)) method = 'upay';
+  if (!method) return null;                                    // অচেনা প্রেরক
+
+  if (!/received|cash\s?in|পেয়েছেন/i.test(t)) return null;       // "টাকা এসেছে" ধরনের SMS নয়
+  if (/you have sent|sent tk|payment to|cash\s?out|send money to|পাঠিয়েছেন/i.test(t)) return null;
+
+  const a = t.match(/(?:Tk\.?|BDT|৳)\s*([\d,]+(?:\.\d{1,2})?)/i);
+  const x = t.match(/(?:TrxID|TxnID|Trx\s?ID|Txn\s?ID|Transaction\s?ID)\s*[:\-]?\s*([A-Z0-9]{6,20})/i);
+  if (!a || !x) return null;
+
+  const amount = Number(a[1].replace(/,/g, ''));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  return { method, amount, trxId: x[1].toUpperCase() };
+}
+
+// ডিপোজিটের TrxID+টাকা SMS-এর সাথে মিললে নিজে Approve করে ব্যালেন্স বাড়ায়। একবারই হয়।
+async function tryMatch(trxId) {
+  const sms = await SmsPayment.findOne({ trxId, claimed: false });
+  const dep = await Deposit.findOne({ trxId, status: 'pending' });
+  if (!sms || !dep) return false;
+  if (Math.abs(sms.amount - dep.amount) > 0.001) return false;   // অংক না মিললে অ্যাডমিন দেখবে
+
+  const c = await SmsPayment.findOneAndUpdate({ _id: sms._id, claimed: false }, { claimed: true });
+  if (!c) return false;
+  const ok = await Deposit.findOneAndUpdate({ _id: dep._id, status: 'pending' }, { status: 'approved' });
+  if (!ok) { await SmsPayment.updateOne({ _id: sms._id }, { claimed: false }); return false; }
+
+  await User.updateOne({ _id: dep.userId }, { $inc: { balance: dep.amount } });
+  return true;
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// ভেরিফাই চাপলে কয়েক সেকেন্ড ধরে বারবার মিলিয়ে দেখে (SMS একটু পরে এলেও ধরা পড়ে)
+async function waitForMatch(trxId) {
+  const end = Date.now() + VERIFY_WAIT_MS;
+  for (;;) {
+    if (await tryMatch(trxId)) return true;
+    // অপেক্ষার মধ্যে SMS এসে গিয়ে অন্য দিক থেকে (webhook) আগেই Approve হয়ে গেলেও সেটা ধরি
+    const dep = await Deposit.findOne({ trxId });
+    if (dep && dep.status === 'approved') return true;
+    if (Date.now() + 1500 > end) return false;
+    await sleep(1500);
+  }
+}
 
 /* ---------- রাউট ---------- */
 const routes = {};
@@ -214,7 +324,10 @@ routes['GET /api/me'] = async (req, res) => {
 };
 
 routes['GET /api/wallet/info'] = async (req, res) => {
-  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER, autoVerify: SMS_ON });
+  const logos = {};
+  ['bkash', 'nagad', 'rocket', 'upay'].forEach((id) => { logos[id] = logoUrl(id); });
+  res.setHeader('Cache-Control', 'no-store');
+  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER, logos });
 };
 
 routes['POST /api/wallet/deposit'] = async (req, res) => {
@@ -223,54 +336,41 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
   if (!allow(req, 'dep', 20, 15 * 60 * 1000)) return tooMany(res);
 
   const b = await readJson(req);
-  const amount = Math.round(Number(b.amount) * 100) / 100;
+  const amount = Number(b.amount);
   const method = String(b.method || '').toLowerCase();
   const trxId = String(b.trxId || '').trim().toUpperCase();
-  const senderNumber = String(b.senderNumber || '').trim();
   if (!Number.isFinite(amount) || amount < 10 || amount > 50000)
     return sendJson(res, 400, { error: 'পরিমাণ ১০ থেকে ৫০,০০০ টাকার মধ্যে দিন' });
-  if (!TRX_RULES[method])
+  if (!['bkash', 'nagad', 'rocket', 'upay'].includes(method))
     return sendJson(res, 400, { error: 'পেমেন্ট মাধ্যম বেছে নিন' });
-  if (senderNumber && !/^01\d{9}$/.test(senderNumber))                // ঐচ্ছিক, দিলে ১১ ডিজিটের হতে হবে
-    return sendJson(res, 400, { error: 'সঠিক ১১ ডিজিটের সেন্ডার নম্বর দিন' });
-  const trxErr = checkTrxFormat(method, trxId);
-  if (trxErr) return sendJson(res, 400, { error: trxErr });
+  if (!/^[A-Z0-9]{6,20}$/.test(trxId))
+    return sendJson(res, 400, { error: 'সঠিক Transaction ID দিন' });
+
+  // একই ইউজার একই TrxID দিয়ে আবার "ভেরিফাই" চাপলে নতুন করে যাচাই হয় (নতুন অনুরোধ তৈরি হয় না)
+  const existing = await Deposit.findOne({ trxId });
+  if (existing) {
+    if (String(existing.userId) !== uid) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
+    if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, message: 'টাকা আগেই যোগ হয়ে গেছে' });
+    if (existing.status === 'rejected') return sendJson(res, 409, { error: 'এই অনুরোধ বাতিল হয়েছে, সাপোর্টে যোগাযোগ করুন' });
+    const again = await waitForMatch(trxId);
+    return sendJson(res, 200, { ok: true, approved: again, message: again ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'এখনো পেমেন্ট পাওয়া যায়নি' });
+  }
 
   const pending = await Deposit.countDocuments({ userId: uid, status: 'pending' });
   if (pending >= 5) return sendJson(res, 429, { error: 'আগের অনুরোধগুলো Approve হওয়া পর্যন্ত অপেক্ষা করুন' });
 
-  let dep;
   try {
-    dep = await Deposit.create({ userId: uid, amount, method, trxId, senderNumber });
+    await Deposit.create({ userId: uid, amount, method, trxId });
   } catch (e) {
-    if (e.code === 11000) return sendJson(res, 409, { error: 'এই Transaction ID আগেই ব্যবহার করা হয়েছে' });
+    if (e.code === 11000) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
     throw e;
   }
-
-  // অটো যাচাই (SMS ফরওয়ার্ডিং): মিললে সঙ্গে সঙ্গে ব্যালেন্স যোগ। SMS_WEBHOOK_KEY সেট না থাকলে verifyTrx সঙ্গে সঙ্গে false দেয়।
-  let verified = false;
-  try { verified = !!(await verifyTrx({ trxId, amount, method, senderNumber })); } catch (e) { console.error('[wallet] verifyTrx', e && e.message); }
-  if (verified) {
-    const done = await Deposit.findOneAndUpdate({ _id: dep._id, status: 'pending' }, { status: 'approved', autoVerified: true });
-    if (done) {
-      await walletSvc.credit(uid, amount);
-      return sendJson(res, 200, { ok: true, approved: true, message: 'পেমেন্ট যাচাই হয়েছে। টাকা ব্যালেন্সে যোগ হয়েছে।' });
-    }
-    await SmsPayment.updateOne({ trxId }, { used: false });   // অনুরোধ আর pending নেই → SMS নষ্ট না করে ছেড়ে দিই
-  }
-
-  // SMS ফরওয়ার্ডার চালু থাকলে: SMS না মিললে "PAYMENT VERIFY FAILED" — অনুরোধ মুছে TrxID ছাড়া হয়।
-  // SMS পরে এলেও জমা থাকে, তাই কিছুক্ষণ পর একই TrxID দিয়ে আবার ভেরিফাই করলে সঙ্গে সঙ্গে মিলবে।
-  if (SMS_ON) {
-    const del = await Deposit.deleteOne({ _id: dep._id, status: 'pending' });
-    if (!del.deletedCount) {   // ঠিক এই মুহূর্তে ওয়েবহুক নিজেই Approve করে ফেলেছে কিনা দেখি
-      const cur = await Deposit.findById(dep._id).select('status');
-      if (cur && cur.status === 'approved')
-        return sendJson(res, 200, { ok: true, approved: true, message: 'পেমেন্ট যাচাই হয়েছে। টাকা ব্যালেন্সে যোগ হয়েছে।' });
-    }
-    return sendJson(res, 200, { ok: true, approved: false, failed: true, message: 'PAYMENT VERIFY FAILED' });
-  }
-  sendJson(res, 200, { ok: true, approved: false, message: 'অনুরোধ জমা হয়েছে, অ্যাডমিন যাচাই করে ব্যালেন্সে যোগ করবেন।' });
+  const approved = await waitForMatch(trxId);   // SMS আগেই বা কয়েক সেকেন্ডের মধ্যে এলে যোগ হয়ে যাবে
+  sendJson(res, 200, {
+    ok: true,
+    approved,
+    message: approved ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'অনুরোধ জমা হয়েছে, যাচাই শেষে ব্যালেন্সে যোগ হবে',
+  });
 };
 
 routes['GET /api/wallet/deposits'] = async (req, res) => {
@@ -281,13 +381,41 @@ routes['GET /api/wallet/deposits'] = async (req, res) => {
   sendJson(res, 200, list);
 };
 
-// SMS Forwarder অ্যাপ এই ঠিকানায় প্রতিটা SMS পাঠায় (লজিক: smsHook.js)
-// JSON, form-encoded, সাধারণ টেক্সট বা ?key=…&message=… সবই চলে। চাবি: x-sms-key / x-sms-secret হেডার, Bearer টোকেন, বা ?key=
+// SMS Forwarder অ্যাপ এই ঠিকানায় প্রতিটা SMS পাঠায়
 routes['POST /api/sms/webhook'] = async (req, res) => {
+  if (!SMS_SECRET) return sendJson(res, 503, { error: 'SMS_SECRET সেট করা নেই' });
   if (!allow(req, 'sms', 60, 60 * 1000)) return tooMany(res);
-  await smsHook.handle({ req, res, sendJson, models: { User, Deposit, SmsPayment } });
+
+  const q = new URL(req.url, 'http://x').searchParams;
+  const bearer = String(req.headers['authorization'] || '').replace(/^Bearer\s+/i, '');
+  const given = req.headers['x-sms-secret'] || req.headers['x-sms-key'] || req.headers['x-api-key'] || bearer || q.get('key') || '';
+  if (!safeEq(given, SMS_SECRET)) return sendJson(res, 401, { error: 'ভুল কী' });
+
+  const b = await readAnyBody(req);
+  const pick = (...keys) => {
+    for (const k of keys) if (b[k] != null && b[k] !== '') return String(b[k]);
+    for (const k of keys) if (q.get(k)) return q.get(k);
+    return '';
+  };
+  const from = pick('from', 'sender', 'address', 'number', 'phone', 'originatingAddress');
+  const text = pick('text', 'message', 'body', 'content', 'sms', 'msg');
+  const p = parseSms(from, text);
+  if (!p) {
+    console.log('[wallet] sms ইগনোর (চেনা যায়নি). from=%s', from);
+    return sendJson(res, 200, { ok: true, ignored: true });   // 200 দিই যাতে অ্যাপ বারবার পাঠাতে না থাকে
+  }
+  try {
+    await SmsPayment.create({ ...p, sender: from.slice(0, 40), raw: text.slice(0, 500) });
+  } catch (e) {
+    if (e.code === 11000) return sendJson(res, 200, { ok: true, duplicate: true });
+    throw e;
+  }
+  const matched = await tryMatch(p.trxId);   // ইউজার আগেই TrxID জমা দিয়ে থাকলে এখনই যোগ হবে
+  sendJson(res, 200, { ok: true, trxId: p.trxId, amount: p.amount, method: p.method, matched: matched ? p.trxId : null });
 };
-routes['POST /api/sms-webhook'] = routes['POST /api/sms/webhook'];   // LEGEND TOPUP-এর পুরনো ঠিকানাও চলবে
+
+// অ্যাপে আগে থেকে বসানো ঠিকানা (/api/sms-webhook) দিয়েও চলবে
+routes['POST /api/sms-webhook'] = routes['POST /api/sms/webhook'];
 
 /* ---------- অ্যাডমিন: Approve / Reject ---------- */
 routes['GET /api/wallet-admin/pending'] = async (req, res) => {
@@ -320,12 +448,9 @@ routes['POST /api/wallet-admin/reject'] = async (req, res) => {
 /* ---------- server.js এর সাথে জোড়া ---------- */
 const OURS = ['/api/auth/', '/api/me', '/api/wallet/', '/api/wallet-admin/', '/api/sms/', '/api/sms-webhook'];
 
-// এই ফাইলগুলো ব্রাউজার থেকে খোলা যাবে না (404)
-const PRIVATE_FILES = new Set(['/auth-wallet.js', '/smsParse.js', '/smsHook.js', '/paymentVerify.js', '/trxFormat.js', '/wallet.js', '/models.js']);
-
 // true দিলে অনুরোধটা এই ফাইল সামলে নিয়েছে
 function handle(req, res, pathname) {
-  if (PRIVATE_FILES.has(pathname)) {   // সোর্স ফাইল বাইরে থেকে খোলা যাবে না
+  if (pathname === '/auth-wallet.js') {            // সোর্স ফাইল বাইরে থেকে খোলা যাবে না
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Not Found');
     return true;
@@ -367,4 +492,4 @@ http.createServer = function () {
   return originalCreate.apply(this, args);
 };
 
-module.exports = { handle, _test: { parseSms: require('./smsParse').parseSms, checkTrxFormat, hashPassword, checkPassword, signToken, userIdFrom } };
+module.exports = { handle, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom } };
