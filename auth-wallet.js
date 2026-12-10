@@ -28,7 +28,7 @@ const BKASH_NUMBER = env.BKASH_NUMBER || '';
 const NAGAD_NUMBER = env.NAGAD_NUMBER || '';
 const ROCKET_NUMBER = env.ROCKET_NUMBER || '';
 const UPAY_NUMBER = env.UPAY_NUMBER || '';
-const VERIFY_WAIT_MS = Number(env.VERIFY_WAIT_MS) || 9000;   // ভেরিফাই চাপলে SMS-এর জন্য এত মিলিসেকেন্ড অপেক্ষা
+const VERIFY_WAIT_MS = Number(env.VERIFY_WAIT_MS) || 3000;   // ভেরিফাই চাপলে সার্ভার এত মিলিসেকেন্ড অপেক্ষা করে (বাকি সময় ফ্রন্টএন্ড নিজে দেখে)
 
 // Google Client ID (আসল ID না থাকলে Google বাটন নিজে থেকেই বন্ধ থাকবে)
 const RAW_GID = (env.GOOGLE_CLIENT_ID || env['GOOGLE-ID'] || '').trim();
@@ -251,6 +251,15 @@ async function waitForMatch(trxId) {
   }
 }
 
+// SMS-এর অবস্থা: waiting (এখনো আসেনি) | mismatch (টাকা মেলেনি) | used (আগেই ব্যবহার হয়েছে)
+async function smsState(trxId, amount) {
+  const sms = await SmsPayment.findOne({ trxId });
+  if (!sms) return { state: 'waiting' };
+  if (sms.claimed) return { state: 'used' };
+  if (Math.abs(sms.amount - amount) > 0.001) return { state: 'mismatch', smsAmount: sms.amount };
+  return { state: 'waiting' };
+}
+
 // ভেরিফাই ব্যর্থ হলে কারণটা বের করে (Logs দেখে সমস্যা ধরার জন্য)
 async function whyNot(trxId, amount) {
   const sms = await SmsPayment.findOne({ trxId });
@@ -359,11 +368,12 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
   const existing = await Deposit.findOne({ trxId });
   if (existing) {
     if (String(existing.userId) !== uid) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
-    if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, message: 'টাকা আগেই যোগ হয়ে গেছে' });
-    if (existing.status === 'rejected') return sendJson(res, 409, { error: 'এই অনুরোধ বাতিল হয়েছে, সাপোর্টে যোগাযোগ করুন' });
+    if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, state: 'approved', message: 'টাকা আগেই যোগ হয়ে গেছে' });
+    if (existing.status === 'rejected') return sendJson(res, 200, { ok: true, approved: false, state: 'rejected' });
     const again = await waitForMatch(trxId);
     console.log('[wallet] verify trx=%s amount=%s → %s', trxId, existing.amount, again ? 'সফল' : 'ব্যর্থ: ' + (await whyNot(trxId, existing.amount)));
-    return sendJson(res, 200, { ok: true, approved: again, message: again ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'এখনো পেমেন্ট পাওয়া যায়নি' });
+    if (again) return sendJson(res, 200, { ok: true, approved: true, state: 'approved', message: 'টাকা ব্যালেন্সে যোগ হয়েছে' });
+    return sendJson(res, 200, Object.assign({ ok: true, approved: false }, await smsState(trxId, existing.amount)));
   }
 
   const pending = await Deposit.countDocuments({ userId: uid, status: 'pending' });
@@ -377,11 +387,28 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
   }
   const approved = await waitForMatch(trxId);   // SMS আগেই বা কয়েক সেকেন্ডের মধ্যে এলে যোগ হয়ে যাবে
   console.log('[wallet] verify trx=%s amount=%s method=%s → %s', trxId, amount, method, approved ? 'সফল' : 'ব্যর্থ: ' + (await whyNot(trxId, amount)));
-  sendJson(res, 200, {
+  sendJson(res, 200, Object.assign({
     ok: true,
     approved,
+    state: approved ? 'approved' : 'waiting',
     message: approved ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'অনুরোধ জমা হয়েছে, যাচাই শেষে ব্যালেন্সে যোগ হবে',
-  });
+  }, approved ? {} : await smsState(trxId, amount)));
+};
+
+// ফ্রন্টএন্ড কয়েক সেকেন্ড পর পর এটা ডেকে দেখে: এখনো প্রসেসিং, না সফল, না ভুল
+routes['GET /api/wallet/status'] = async (req, res) => {
+  const uid = userIdFrom(req);
+  if (!uid) return sendJson(res, 401, { error: 'লগইন করুন' });
+  if (!allow(req, 'status', 400, 15 * 60 * 1000)) return tooMany(res);
+  const trxId = String(new URL(req.url, 'http://x').searchParams.get('trxId') || '').trim().toUpperCase();
+  const dep = await Deposit.findOne({ trxId, userId: uid });
+  if (!dep) return sendJson(res, 200, { state: 'none' });
+  if (dep.status === 'approved') return sendJson(res, 200, { approved: true, state: 'approved' });
+  if (dep.status === 'rejected') return sendJson(res, 200, { approved: false, state: 'rejected' });
+  if (await tryMatch(trxId)) return sendJson(res, 200, { approved: true, state: 'approved' });
+  const again = await Deposit.findOne({ trxId, userId: uid });          // মাঝখানে webhook Approve করে ফেললে
+  if (again && again.status === 'approved') return sendJson(res, 200, { approved: true, state: 'approved' });
+  sendJson(res, 200, Object.assign({ approved: false }, await smsState(trxId, dep.amount)));
 };
 
 routes['GET /api/wallet/deposits'] = async (req, res) => {
