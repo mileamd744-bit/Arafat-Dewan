@@ -1005,6 +1005,15 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 </style>
 <style>
 @keyframes apmspin{to{transform:rotate(360deg)}}
+.ffx-cf{position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.55);display:flex;align-items:flex-end;justify-content:center;padding:0;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif}
+.ffx-cb{width:100%;max-width:520px;background:#fff;color:var(--tx);border-radius:26px 26px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom,0px));box-shadow:0 -14px 40px -14px rgba(0,0,0,.45)}
+.ffx-cb h3{margin:0 0 12px;font-size:20px;font-weight:900;text-align:center}
+.ffx-cb .rw{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #eef2fb;font-size:15px}
+.ffx-cb .rw span{color:var(--mu)}.ffx-cb .rw b{font-weight:800;text-align:right;word-break:break-all}
+.ffx-cb .er{min-height:20px;margin:10px 2px 0;text-align:center;font-size:14px;color:#d92d20;font-weight:700}
+.ffx-cb .ok{width:70px;height:70px;border-radius:50%;background:#16a34a;color:#fff;font-size:40px;display:flex;align-items:center;justify-content:center;margin:6px auto 12px;box-shadow:0 0 0 10px #dcfce7}
+.ffx-cb p{margin:6px 8px;text-align:center;color:var(--mu);font-size:14px;line-height:1.6}
+.ffx-cb .apm-btn{margin-top:10px}
 .apm-msg.proc{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--v);font-weight:800;font-size:15px}
 .apm-sp{flex:none;width:18px;height:18px;border-radius:50%;border:3px solid #dbe7ff;border-top-color:var(--v);animation:apmspin .8s linear infinite}
 .apm-btn:disabled{cursor:default}
@@ -2502,8 +2511,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=document.getElementById('uid').value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');document.getElementById('uid').focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'ff-likes',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -2586,8 +2595,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'uid-topup',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -2669,8 +2678,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'weekly-monthly',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -2752,8 +2761,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'weekly-lite',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -2835,8 +2844,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'level-up-pass',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -2918,8 +2927,8 @@ setInterval(fetchFreshAccountConfig, 15000);
     var uid=inp.value.trim();
     if(!sel.name){toast('আগে একটি রিচার্জ প্যাকেজ সিলেক্ট করুন');return;}
     if(uid.length<6){toast('সঠিক প্লেয়ার আইডি দিন');inp.focus();return;}
-    // TODO: অর্ডার সাবমিট লজিক এখানে বসান
-    toast('অর্ডার সাবমিট হচ্ছে... ('+sel.name+', '+sel.price+' টাকা, '+sel.pay+')');
+    if(typeof window.ffxPlaceOrder!=='function'){toast('কিছুক্ষণ পর আবার চেষ্টা করুন');return;}
+    window.ffxPlaceOrder({product:'indonesia-server',pkg:sel.name,price:sel.price,pay:sel.pay,playerId:uid,toast:toast});
   });
   upd();
 })();
@@ -3529,13 +3538,98 @@ setInterval(fetchFreshAccountConfig, 15000);
       save(token(), d);
       if (Number(old.balance) !== Number(d.balance)) { home(); return; }
       if (typeof window.setProfile === 'function')
-        window.setProfile({loggedIn:true, name:d.name, email:d.email, balance:d.balance, orders:0, codes:0});
+        window.setProfile({loggedIn:true, name:d.name, email:d.email, balance:d.balance, orders:d.orders||0, codes:0});
     }).catch(function(){});
   }
   window.onRefreshBalance = function(){ refresh().then(function(){ toast('ব্যালেন্স আপডেট হয়েছে'); }); };
   if (window.__FFX_USER && typeof window.setProfile === 'function')
     window.setProfile({loggedIn:true, name:window.__FFX_USER.name, email:window.__FFX_USER.email, balance:window.__FFX_USER.balance, orders:0, codes:0});
   refresh();
+
+  // ---- অর্ডার: Wallet Pay দিয়ে কেনা ----
+  function money(n){ n = Number(n) || 0; return String(Math.round(n * 100) / 100); }
+  function mk(tag, text, cls, parent){ var e = document.createElement(tag); if (text != null && text !== '') e.textContent = text; if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
+
+  window.ffxPlaceOrder = function(o){
+    if (o.pay !== 'Wallet Pay') { o.toast('Instant Pay এখনো চালু হয়নি, Wallet Pay বেছে নিন'); return; }
+    var bal = Number((window.__FFX_USER || {}).balance) || 0;
+    if (bal < o.price) {
+      o.toast('ব্যালেন্স কম (আছে ৳' + money(bal) + ', লাগবে ৳' + o.price + ')। আগে টাকা যোগ করুন');
+      setTimeout(function(){ location.hash = 'add-money'; }, 1300);
+      return;
+    }
+    var key = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);   // নেট কেটে আবার চাপলেও টাকা দুইবার কাটবে না
+    var bg = mk('div', '', 'ffx-cf', document.body), bx = mk('div', '', 'ffx-cb', bg);
+    var busy = false;
+    function row(k, v, parent){ var r = mk('div', '', 'rw', parent); mk('span', k, '', r); mk('b', v, '', r); }
+
+    mk('h3', 'অর্ডার নিশ্চিত করুন', '', bx);
+    row('প্যাকেজ', o.pkg, bx);
+    row('প্লেয়ার আইডি', o.playerId, bx);
+    row('মূল্য', '৳' + o.price, bx);
+    row('বর্তমান ব্যালেন্স', '৳' + money(bal), bx);
+    row('অর্ডারের পর ব্যালেন্স', '৳' + money(bal - o.price), bx);
+    var er = mk('div', '', 'er', bx);
+    var go = mk('button', 'নিশ্চিত করুন', 'apm-btn', bx);
+    var no = mk('button', 'বাতিল', 'apm-btn line', bx);
+    no.onclick = function(){ if (!busy) bg.remove(); };
+    bg.onclick = function(e){ if (e.target === bg && !busy) bg.remove(); };
+
+    function done(d){
+      var u = window.__FFX_USER || {};
+      save(token(), {name: u.name, email: u.email, balance: d.balance});
+      bx.textContent = '';
+      mk('div', '✓', 'ok', bx);
+      mk('h3', 'অর্ডার সফল হয়েছে!', '', bx);
+      mk('p', 'অর্ডার নম্বর #' + d.order.id + ' (৳' + o.price + ' কাটা হয়েছে)', '', bx);
+      mk('p', 'ডায়মন্ড/টপআপ পাঠানো হলে My Orders-এ স্ট্যাটাস Completed হবে।', '', bx);
+      var a = mk('button', 'My Orders দেখুন', 'apm-btn', bx);
+      a.onclick = function(){ location.hash = 'my-orders'; location.reload(); };
+      var b = mk('button', 'ঠিক আছে', 'apm-btn line', bx);
+      b.onclick = function(){ location.reload(); };
+    }
+    go.onclick = function(){
+      if (busy) return;
+      busy = true; go.disabled = true; go.textContent = 'অপেক্ষা করুন…'; er.textContent = '';
+      api('/api/orders', {product: o.product, package: o.pkg, playerId: o.playerId, key: key}).then(function(d){
+        if (d && d.ok && d.order) return done(d);
+        busy = false; go.disabled = false; go.textContent = 'নিশ্চিত করুন';
+        er.textContent = (d && d.error) || 'সমস্যা হয়েছে, আবার চেষ্টা করুন';
+      }).catch(function(){
+        busy = false; go.disabled = false; go.textContent = 'আবার চেষ্টা করুন';
+        er.textContent = 'সংযোগে সমস্যা। আবার চাপুন, টাকা দুইবার কাটবে না।';
+      });
+    };
+  };
+
+  // ---- My Orders / My Transaction পেজে সার্ভারের ডাটা দেখানো ----
+  function bdDate(iso){
+    var d = new Date(iso); if (isNaN(d)) return '';
+    var t = new Date(d.getTime() + 6 * 3600 * 1000), p = function(n){ return ('0' + n).slice(-2); };
+    var h = t.getUTCHours(), ap = h >= 12 ? 'PM' : 'AM'; h = h % 12 || 12;
+    return p(t.getUTCDate()) + '-' + p(t.getUTCMonth() + 1) + '-' + t.getUTCFullYear() + ' ' + p(h) + ':' + p(t.getUTCMinutes()) + ':' + p(t.getUTCSeconds()) + ' ' + ap;
+  }
+  var ST = {pending: 'Pending', completed: 'Completed', cancelled: 'Cancelled', approved: 'Completed', rejected: 'Rejected'};
+  var MN = {bkash: 'bKash', nagad: 'Nagad', rocket: 'Rocket', upay: 'Upay'};
+  function loadOrders(){
+    if (!token() || typeof window.renderOrders !== 'function') return;
+    api('/api/orders').then(function(d){
+      if (!Array.isArray(d)) return;
+      window.renderOrders(d.map(function(o){
+        return {id: o.id, status: ST[o.status] || o.status, date: bdDate(o.createdAt), updated: bdDate(o.updatedAt), package: o.package, price: o.price, playerId: o.playerId};
+      }));
+    }).catch(function(){});
+  }
+  function loadTx(){
+    if (!token() || typeof window.renderTransactions !== 'function') return;
+    api('/api/wallet/deposits').then(function(d){
+      if (!Array.isArray(d)) return;
+      window.renderTransactions(d.map(function(t){ return {number: (MN[t.method] || t.method) + ' • ' + t.trxId, amount: t.amount, status: ST[t.status] || t.status}; }));
+    }).catch(function(){});
+  }
+  function loadForHash(){ if (location.hash === '#my-orders') loadOrders(); else if (location.hash === '#my-transaction') loadTx(); }
+  window.addEventListener('hashchange', loadForHash); loadForHash();
+  setInterval(function(){ if (!document.hidden) loadForHash(); }, 20000);
 
   // ---- Google দিয়ে লগইন (Client ID থাকলেই বাটন আসবে) ----
   api('/api/auth/config').then(function(cfg){

@@ -1,6 +1,6 @@
 // auth-wallet.js
 // আপনার server.js (সাধারণ Node http সার্ভার) এর সাথে চলে। Express লাগে না।
-// লগইন (ইমেইল-পাসওয়ার্ড + Google) + ওয়ালেট + ডিপোজিট + SMS অটো যাচাই।
+// লগইন (ইমেইল-পাসওয়ার্ড + Google) + ওয়ালেট + ডিপোজিট + SMS অটো যাচাই + অর্ডার (Wallet Pay) + অ্যাডমিন পেজ (/ffx-admin)।
 //
 // server.js এ শুধু এই এক লাইন যোগ করতে হবে (const http = require('http'); এর ঠিক নিচে):
 //   try { require('./auth-wallet'); } catch (e) { console.log('wallet:', e.message); }
@@ -43,7 +43,7 @@ const ENABLED = !!(mongoose && MONGODB_URI && JWT_SECRET.length >= 16);
 if (!ENABLED) console.log('[wallet] বন্ধ আছে (mongoose, MONGODB_URI আর ১৬+ অক্ষরের JWT_SECRET লাগবে)');
 
 /* ---------- ডাটাবেস মডেল ---------- */
-let User, Deposit, SmsPayment;
+let User, Deposit, SmsPayment, Order, Counter;
 if (ENABLED) {
   mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 15000 })
     .then(() => console.log('[wallet] MongoDB যুক্ত হয়েছে'))
@@ -73,6 +73,26 @@ if (ENABLED) {
     raw: { type: String, default: '' },
     claimed: { type: Boolean, default: false },
   }, { timestamps: true }));
+
+  Counter = mongoose.model('Counter', new mongoose.Schema({
+    _id: { type: String },
+    seq: { type: Number, default: 0 },
+  }));
+
+  const orderSchema = new mongoose.Schema({
+    orderNo: { type: String, required: true, unique: true },
+    userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    product: { type: String, required: true },
+    packageName: { type: String, required: true },
+    price: { type: Number, required: true },                 // দাম সবসময় সার্ভার ঠিক করে, ব্রাউজার থেকে নেয় না
+    playerId: { type: String, required: true },
+    status: { type: String, enum: ['pending', 'completed', 'cancelled'], default: 'pending', index: true },
+    key: { type: String },                                    // একই অর্ডার দুইবার না কাটার চাবি
+    note: { type: String, default: '' },
+    refunded: { type: Boolean, default: false },
+  }, { timestamps: true });
+  orderSchema.index({ userId: 1, key: 1 }, { unique: true, partialFilterExpression: { key: { $type: 'string' } } });
+  Order = mongoose.model('Order', orderSchema);
 }
 
 /* ---------- ছোট ছোট সাহায্যকারী ---------- */
@@ -135,6 +155,15 @@ function allow(req, bucket, max, windowMs) {
   h.n++;
   return h.n <= max;
 }
+// শুধু ভুল চেষ্টা গোনার জন্য: আগে দেখে ব্লক কিনা, ভুল হলে একটা যোগ করে
+function isBlocked(req, bucket, max, windowMs) {
+  const h = hits.get(bucket + '|' + clientIp(req));
+  return !!h && Date.now() - h.first <= windowMs && h.n >= max;
+}
+function addFail(req, bucket, windowMs) {
+  const key = bucket + '|' + clientIp(req), now = Date.now(), h = hits.get(key);
+  if (!h || now - h.first > windowMs) hits.set(key, { n: 1, first: now }); else h.n++;
+}
 setInterval(() => {
   const now = Date.now();
   hits.forEach((v, k) => { if (now - v.first > 60 * 60 * 1000) hits.delete(k); });
@@ -191,8 +220,13 @@ const tooMany = (res) => sendJson(res, 429, { error: 'অনেকবার চ�
 
 function adminOnly(req, res) {
   if (!ADMIN_KEY) { sendJson(res, 503, { error: 'ADMIN_KEY সেট করা নেই' }); return false; }
-  if (!allow(req, 'admin', 60, 15 * 60 * 1000)) { tooMany(res); return false; }
-  if (!safeEq(req.headers['x-admin-key'] || '', ADMIN_KEY)) { sendJson(res, 401, { error: 'অ্যাডমিন কী ভুল' }); return false; }
+  // অ্যাডমিন পেজ নিজে নিজে রিফ্রেশ হয়, তাই ঠিক কী দিলে সীমা নেই; শুধু বারবার ভুল কী দিলে আটকায়
+  if (isBlocked(req, 'adminfail', 20, 15 * 60 * 1000)) { tooMany(res); return false; }
+  if (!safeEq(req.headers['x-admin-key'] || '', ADMIN_KEY)) {
+    addFail(req, 'adminfail', 15 * 60 * 1000);
+    sendJson(res, 401, { error: 'অ্যাডমিন কী ভুল' });
+    return false;
+  }
   return true;
 }
 
@@ -269,6 +303,49 @@ async function whyNot(trxId, amount) {
   return 'SMS আছে, টাকাও মেলে, তবু মেলেনি (অজানা কারণ)';
 }
 
+/* ---------- প্যাকেজ আর দাম (সাইটের HTML থেকেই পড়ে, তাই আলাদা করে মেলাতে হয় না) ---------- */
+const GRID_PRODUCTS = {
+  pkGrid: 'ff-likes', uidPkGrid: 'uid-topup', wmPkGrid: 'weekly-monthly',
+  wlPkGrid: 'weekly-lite', luPkGrid: 'level-up-pass', inPkGrid: 'indonesia-server',
+};
+const SITE_FILES = [env.SITE_FILE, 'index.html', 'FFX.html'].filter(Boolean);
+let catalogCache = { file: '', mtime: 0, data: null };
+const decodeEnt = (t) => String(t).replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+
+function parseCatalog(html) {
+  const out = {};
+  let found = 0;
+  Object.keys(GRID_PRODUCTS).forEach((gid) => {
+    const st = html.indexOf('id="' + gid + '"');
+    if (st < 0) return;
+    let en = html.indexOf('</section>', st); if (en < 0) en = html.length;
+    const seg = html.slice(st, en);
+    const items = {};
+    const re = /<button[^>]*class="pk[^"]*"[^>]*>/g;
+    let m;
+    while ((m = re.exec(seg))) {
+      const n = /data-name="([^"]*)"/.exec(m[0]), pr = /data-price="([^"]*)"/.exec(m[0]);
+      if (n && pr && Number(pr[1]) > 0) items[decodeEnt(n[1])] = Number(pr[1]);
+    }
+    if (Object.keys(items).length) { out[GRID_PRODUCTS[gid]] = items; found++; }
+  });
+  return found ? out : null;
+}
+function loadCatalog() {
+  for (const f of SITE_FILES) {
+    const fp = path.join(__dirname, f);
+    let st; try { st = fs.statSync(fp); } catch (e) { continue; }
+    if (catalogCache.file === fp && catalogCache.mtime === st.mtimeMs && catalogCache.data) return catalogCache.data;
+    const data = parseCatalog(fs.readFileSync(fp, 'utf8'));
+    if (data) { catalogCache = { file: fp, mtime: st.mtimeMs, data }; return data; }
+  }
+  return null;
+}
+const pubOrder = (o) => ({
+  id: o.orderNo, status: o.status, package: o.packageName, price: o.price,
+  playerId: o.playerId, product: o.product, createdAt: o.createdAt, updatedAt: o.updatedAt,
+});
+
 /* ---------- রাউট ---------- */
 const routes = {};
 
@@ -338,7 +415,8 @@ routes['GET /api/me'] = async (req, res) => {
   const uid = userIdFrom(req);
   const user = uid && (await User.findById(uid));
   if (!user) return sendJson(res, 401, { error: 'লগইন করুন' });
-  sendJson(res, 200, publicUser(user));
+  const orders = await Order.countDocuments({ userId: user._id });
+  sendJson(res, 200, Object.assign(publicUser(user), { orders }));
 };
 
 routes['GET /api/wallet/info'] = async (req, res) => {
@@ -376,8 +454,7 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
     return sendJson(res, 200, Object.assign({ ok: true, approved: false }, await smsState(trxId, existing.amount)));
   }
 
-  const pending = await Deposit.countDocuments({ userId: uid, status: 'pending' });
-  if (pending >= 5) return sendJson(res, 429, { error: 'আগের অনুরোধগুলো Approve হওয়া পর্যন্ত অপেক্ষা করুন' });
+  // pending অনুরোধের সংখ্যায় সীমা নেই। বেশি অনুরোধ ঠেকায় উপরের রেট লিমিট (১৫ মিনিটে ২০টা)।
 
   try {
     await Deposit.create({ userId: uid, amount, method, trxId });
@@ -456,12 +533,80 @@ routes['POST /api/sms/webhook'] = async (req, res) => {
 // অ্যাপে আগে থেকে বসানো ঠিকানা (/api/sms-webhook) দিয়েও চলবে
 routes['POST /api/sms-webhook'] = routes['POST /api/sms/webhook'];
 
+/* ---------- অর্ডার (Wallet Pay) ---------- */
+// ব্যালেন্স থেকে টাকা কাটে (ব্যালেন্স কম হলে কাটে না) আর অর্ডার সেভ করে। অর্ডার তৈরি না হলে টাকা ফেরত দেয়।
+routes['POST /api/orders'] = async (req, res) => {
+  const uid = userIdFrom(req);
+  if (!uid) return sendJson(res, 401, { error: 'লগইন করুন' });
+  if (!allow(req, 'order', 30, 15 * 60 * 1000)) return tooMany(res);
+
+  const b = await readJson(req);
+  const product = String(b.product || ''), pkg = String(b.package || '');
+  const playerId = String(b.playerId || '').trim();
+  const key = String(b.key || '').slice(0, 64);
+  if (!/^\d{6,15}$/.test(playerId)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
+
+  const cat = loadCatalog();
+  if (!cat) { console.log('[wallet] প্যাকেজের তালিকা পাওয়া যায়নি (index.html বা FFX.html লাগবে)'); return sendJson(res, 503, { error: 'অর্ডার সিস্টেম এখনো চালু হয়নি' }); }
+  const price = cat[product] && Object.prototype.hasOwnProperty.call(cat[product], pkg) ? cat[product][pkg] : 0;
+  if (!price) return sendJson(res, 400, { error: 'প্যাকেজটি পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+
+  // একই চাবি দিয়ে আগেই অর্ডার হয়ে থাকলে (নেট কেটে গিয়ে আবার চাপলে) নতুন করে টাকা কাটে না
+  if (key) {
+    const dup = await Order.findOne({ userId: uid, key });
+    if (dup) {
+      const cur = await User.findById(uid);
+      return sendJson(res, 200, { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 });
+    }
+  }
+
+  const u = await User.findOneAndUpdate({ _id: uid, balance: { $gte: price } }, { $inc: { balance: -price } }, { new: true });
+  if (!u) {
+    const cur = await User.findById(uid);
+    return sendJson(res, 402, { error: 'ব্যালেন্স কম। আগে টাকা যোগ করুন', balance: cur ? cur.balance : 0, need: price });
+  }
+
+  let order;
+  try {
+    const c = await Counter.findOneAndUpdate({ _id: 'order' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+    order = await Order.create({
+      orderNo: String(100000 + c.seq), userId: uid, product, packageName: pkg, price, playerId,
+      key: key || undefined,
+    });
+  } catch (e) {
+    await User.updateOne({ _id: uid }, { $inc: { balance: price } });   // অর্ডার হয়নি, টাকা ফেরত
+    if (e && e.code === 11000 && key) {                                  // একই সময়ে দুইবার চাপা পড়েছে
+      const dup = await Order.findOne({ userId: uid, key });
+      const cur = await User.findById(uid);
+      if (dup) return sendJson(res, 200, { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 });
+    }
+    throw e;
+  }
+  console.log('[wallet] নতুন অর্ডার #%s: %s | %s | ৳%s | UID %s', order.orderNo, product, pkg, price, playerId);
+  sendJson(res, 200, { ok: true, order: pubOrder(order), balance: u.balance });
+};
+
+routes['GET /api/orders'] = async (req, res) => {
+  const uid = userIdFrom(req);
+  if (!uid) return sendJson(res, 401, { error: 'লগইন করুন' });
+  if (!allow(req, 'orderlist', 200, 15 * 60 * 1000)) return tooMany(res);
+  const list = await Order.find({ userId: uid }).sort({ createdAt: -1 }).limit(100);
+  sendJson(res, 200, list.map(pubOrder));
+};
+
 /* ---------- অ্যাডমিন: Approve / Reject ---------- */
 routes['GET /api/wallet-admin/pending'] = async (req, res) => {
   if (!adminOnly(req, res)) return;
   const list = await Deposit.find({ status: 'pending' }).sort({ createdAt: 1 }).limit(100)
     .populate('userId', 'name email');
-  sendJson(res, 200, list);
+  // SMS এসে থাকলে তার টাকার অংকও দেখাই, যাতে অংক না মিললে অ্যাডমিন বুঝতে পারে
+  const sms = await SmsPayment.find({ trxId: { $in: list.map((d) => d.trxId) } });
+  const smsBy = {}; sms.forEach((x) => { smsBy[x.trxId] = x; });
+  sendJson(res, 200, list.map((d) => {
+    const o = d.toObject ? d.toObject() : d;
+    o.smsAmount = smsBy[d.trxId] ? smsBy[d.trxId].amount : null;
+    return o;
+  }));
 };
 
 routes['POST /api/wallet-admin/approve'] = async (req, res) => {
@@ -484,14 +629,57 @@ routes['POST /api/wallet-admin/reject'] = async (req, res) => {
   sendJson(res, 200, { ok: true });
 };
 
+routes['GET /api/wallet-admin/orders'] = async (req, res) => {
+  if (!adminOnly(req, res)) return;
+  const all = new URL(req.url, 'http://x').searchParams.get('status') === 'all';
+  const q = all ? {} : { status: 'pending' };
+  const list = await Order.find(q).sort({ createdAt: all ? -1 : 1 }).limit(all ? 100 : 200).populate('userId', 'name email');
+  sendJson(res, 200, list.map((o) => Object.assign(pubOrder(o), {
+    _id: o._id, note: o.note, refunded: o.refunded,
+    user: o.userId ? { name: o.userId.name, email: o.userId.email } : null,
+  })));
+};
+
+// অর্ডার শেষ (completed) বা বাতিল (cancelled, টাকা ব্যালেন্সে ফেরত)। শুধু pending অর্ডারেই কাজ করে, তাই দুইবার ফেরত হয় না।
+routes['POST /api/wallet-admin/order-status'] = async (req, res) => {
+  if (!adminOnly(req, res)) return;
+  const b = await readJson(req);
+  if (!mongoose.isValidObjectId(b.id)) return sendJson(res, 400, { error: 'ভুল আইডি' });
+  const st = String(b.status || '');
+  if (st === 'completed') {
+    const o = await Order.findOneAndUpdate({ _id: b.id, status: 'pending' }, { status: 'completed' }, { new: true });
+    if (!o) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' });
+    return sendJson(res, 200, { ok: true });
+  }
+  if (st === 'cancelled') {
+    const note = String(b.note || '').slice(0, 200);
+    // আগের বাতিল অর্ডারের ফেরত বাকি থাকলে (মাঝপথে সার্ভার বন্ধ হলে) সেটাও এখান থেকে মেটানো যায়
+    let o = await Order.findOneAndUpdate({ _id: b.id, status: 'pending' }, { status: 'cancelled', note }, { new: true });
+    if (!o) o = await Order.findOne({ _id: b.id, status: 'cancelled', refunded: false });
+    if (!o) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' });
+    const claim = await Order.findOneAndUpdate({ _id: o._id, refunded: false }, { refunded: true });
+    if (claim) await User.updateOne({ _id: o.userId }, { $inc: { balance: o.price } });
+    return sendJson(res, 200, { ok: true, refunded: o.price });
+  }
+  sendJson(res, 400, { error: 'ভুল স্ট্যাটাস' });
+};
+
 /* ---------- server.js এর সাথে জোড়া ---------- */
-const OURS = ['/api/auth/', '/api/me', '/api/wallet/', '/api/wallet-admin/', '/api/sms/', '/api/sms-webhook'];
+const OURS = ['/api/auth/', '/api/me', '/api/wallet/', '/api/wallet-admin/', '/api/sms/', '/api/sms-webhook', '/api/orders'];
 
 // true দিলে অনুরোধটা এই ফাইল সামলে নিয়েছে
 function handle(req, res, pathname) {
   if (pathname === '/auth-wallet.js') {            // সোর্স ফাইল বাইরে থেকে খোলা যাবে না
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('404 Not Found');
+    return true;
+  }
+  if (pathname === '/ffx-admin' || pathname === '/ffx-admin/') {   // অ্যাডমিন পেজ (ভেতরে ঢুকতে ADMIN_KEY লাগে)
+    fs.readFile(path.join(__dirname, 'admin.html'), (err, buf) => {
+      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('admin.html পাওয়া যায়নি'); }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
+      res.end(buf);
+    });
     return true;
   }
   if (!OURS.some((p) => pathname === p || pathname.startsWith(p))) return false;
@@ -531,4 +719,4 @@ http.createServer = function () {
   return originalCreate.apply(this, args);
 };
 
-module.exports = { handle, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom } };
+module.exports = { handle, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom, parseCatalog } };
