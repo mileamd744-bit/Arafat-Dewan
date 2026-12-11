@@ -3765,10 +3765,9 @@ setInterval(fetchFreshAccountConfig, 15000);
         verify.disabled = true; verify.textContent = 'ভেরিফাই হচ্ছে…';
         msg.className = 'apm-msg proc'; msg.textContent = '';
         el('span', '', 'apm-sp', msg);
-        var pt = el('span', 'প্রসেসিং হচ্ছে… ০ সেকেন্ড', '', msg);
+        el('span', 'প্রসেসিং হচ্ছে…', '', msg);
         try { msg.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (e) {}
-        var tick = setInterval(function(){ pt.textContent = 'প্রসেসিং হচ্ছে… ' + Math.floor((Date.now() - start) / 1000) + ' সেকেন্ড'; }, 1000);
-        function stop(){ done = true; clearInterval(tick); clearTimeout(pollT); }
+        function stop(){ done = true; clearTimeout(pollT); }
 
         function fail(title, sub){
           if (done) return;
@@ -3798,7 +3797,7 @@ setInterval(fetchFreshAccountConfig, 15000);
           if (r && r.state === 'used') return fail('ট্রানজেকশন ভুল', 'এই Transaction ID দিয়ে আগেই টাকা যোগ হয়ে গেছে।');
           if (r && r.state === 'rejected') return fail('অনুরোধ বাতিল হয়েছে', 'এই পেমেন্ট অনুরোধ বাতিল করা হয়েছে। দরকার হলে সাপোর্টে যোগাযোগ করুন।');
           var left = PROC_MAX - (Date.now() - start);
-          if (left <= 0) return fail('ট্রানজেকশন ভুল', 'এই Transaction ID-র কোনো পেমেন্ট পাওয়া যায়নি। ID ঠিকমতো লিখেছেন কিনা দেখুন। পেমেন্ট সত্যিই করে থাকলে SMS পৌঁছালে টাকা নিজে যোগ হয়ে যাবে।');
+          if (left <= 0) return fail('ট্রানজেকশন ব্যর্থ', 'এই Transaction ID-র কোনো পেমেন্ট পাওয়া যায়নি। ID ঠিকমতো লিখেছেন কিনা দেখুন। পেমেন্ট সত্যিই করে থাকলে SMS পৌঁছালে টাকা নিজে যোগ হয়ে যাবে।');
           pollT = setTimeout(poll, Math.min(POLL_MS, left));
         }
         function poll(){
