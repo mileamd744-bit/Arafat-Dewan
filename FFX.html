@@ -1005,6 +1005,14 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 </style>
 <style>
 @keyframes apmspin{to{transform:rotate(360deg)}}
+.apm-msg.proc{display:flex;align-items:center;justify-content:center;gap:9px;color:var(--v);font-weight:800;font-size:15px}
+.apm-sp{flex:none;width:18px;height:18px;border-radius:50%;border:3px solid #dbe7ff;border-top-color:var(--v);animation:apmspin .8s linear infinite}
+.apm-btn:disabled{cursor:default}
+.apm-top{position:fixed;top:0;left:0;right:0;z-index:10001;display:flex;align-items:center;justify-content:center;gap:10px;padding:calc(13px + env(safe-area-inset-top,0px)) 16px 13px;background:#4caf50;color:#fff;font-weight:800;font-size:15px;line-height:1.4;text-align:center;box-shadow:0 8px 22px -8px rgba(0,0,0,.35);transform:translateY(-115%);transition:transform .35s ease;font-family:Inter,"Noto Sans Bengali",Roboto,system-ui,sans-serif}
+.apm-top.show{transform:none}
+.apm-top.bad{background:#dc2626}
+.apm-top i{flex:none;width:22px;height:22px;border-radius:50%;background:#fff;color:#4caf50;font-style:normal;font-size:14px;display:flex;align-items:center;justify-content:center}
+.apm-top.bad i{color:#dc2626}
 .apm-ringw{position:relative;width:110px;height:110px;margin:30px auto 14px}
 .apm-ring{position:absolute;inset:0;border-radius:50%;border:8px solid #dbe7ff;border-top-color:var(--v);animation:apmspin 1s linear infinite}
 .apm-ringt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:20px;color:var(--v)}
@@ -3726,104 +3734,83 @@ setInterval(fetchFreshAccountConfig, 15000);
         var cancel = el('button', 'পেমেন্ট বাতিল করুন', 'apm-btn line', w);
         cancel.onclick = close;
 
+        // ভেরিফাই চাপলে একই পেজে থেকেই যাচাই হয়: বাটনে "ভেরিফাই হচ্ছে…", তার ওপরে "প্রসেসিং", শেষে উপরে সবুজ বার
+        var stopRun = null;
+        cancel.onclick = function(){ if (stopRun) stopRun(); close(); };
         verify.onclick = function(){
           var t = trx.value.trim().toUpperCase();
           if (t.length < 6) { msg.className = 'apm-msg err'; msg.textContent = 'সঠিক Transaction ID দিন'; return; }
-          stepProcessing(m, t);
+          stopRun = runVerify(m, t, trx, msg, verify, function(){ stopRun = null; });
         };
       }
 
+      // ---------- ভেরিফাই: সার্ভার SMS মেলাতে যতক্ষণ লাগে (সর্বোচ্চ ১০ সেকেন্ড) প্রসেসিং দেখায় ----------
+      var PROC_MAX = window.__APM_PROC_MS || 10000, POLL_MS = window.__APM_POLL_MS || 2000;
 
-      // ---------- ধাপ ৩: প্রসেসিং → সফল / ট্রানজেকশন ভুল ----------
-      var PROC_MAX = window.__APM_PROC_MS || 10000, POLL_MS = window.__APM_POLL_MS || 2000;   // সর্বোচ্চ ১০ সেকেন্ড প্রসেসিং
-
-      function resultScreen(kind, title, sub, rows, buttons){
-        clearPage();
-        var w = el('div', '', 'apm-w');
-        el('div', kind === 'ok' ? '✓' : '✕', 'apm-res ' + kind, w);
-        el('div', title, 'apm-rt ' + kind, w);
-        if (sub) el('div', sub, 'apm-rs', w);
-        if (rows && rows.length) {
-          var card = el('div', '', 'apm-rc', w);
-          rows.forEach(function(r){
-            var row = el('div', '', '', card);
-            el('span', r[0], '', row);
-            var b = el('b', r[1], '', row);
-            if (r[2]) b.style.color = r[2];
-          });
-        }
-        buttons.forEach(function(bt){
-          var b = el('button', bt[0], 'apm-btn' + (bt[2] ? ' line' : ''), w);
-          b.onclick = bt[1];
-        });
+      var topTimer = null;
+      function topToast(text, kind){
+        var old = document.querySelector('.apm-top'); if (old) old.remove();
+        clearTimeout(topTimer);
+        var b = document.createElement('div'); b.className = 'apm-top' + (kind === 'bad' ? ' bad' : '');
+        var ic = document.createElement('i'); ic.textContent = kind === 'bad' ? '!' : '✓';
+        var tx = document.createElement('span'); tx.textContent = text;
+        b.appendChild(ic); b.appendChild(tx); document.body.appendChild(b);
+        requestAnimationFrame(function(){ requestAnimationFrame(function(){ b.classList.add('show'); }); });
+        topTimer = setTimeout(function(){ b.classList.remove('show'); setTimeout(function(){ b.remove(); }, 400); }, 3500);
       }
 
-      function showSuccess(m, t){
-        resultScreen('ok', 'পেমেন্ট সফল!', '৳ ' + amount + ' আপনার ওয়ালেটে যোগ হয়েছে',
-          [['মেথড', m.name], ['TrxID', t], ['যোগ হয়েছে', '৳ ' + amount, '#16a34a']], [['ঠিক আছে', home]]);
-        api('/api/me').then(function(d){
-          if (!d || !d.email) return;
-          save(token(), d);
-          var card = page.querySelector('.apm-rc');
-          if (!card) return;
-          var row = document.createElement('div');
-          var sp = document.createElement('span'); sp.textContent = 'নতুন ব্যালেন্স';
-          var bb = document.createElement('b'); bb.textContent = '৳ ' + d.balance; bb.style.color = '#16a34a';
-          row.appendChild(sp); row.appendChild(bb); card.appendChild(row);
-        }).catch(function(){});
-      }
-
-      function stepProcessing(m, t){
-        clearPage();
-        var w = el('div', '', 'apm-w');
-        var wrap = el('div', '', 'apm-ringw', w);
-        el('div', '', 'apm-ring', wrap);
-        var ringT = el('div', '0:00', 'apm-ringt', wrap);
-        el('div', 'পেমেন্ট প্রসেসিং হচ্ছে…', 'apm-rt', w);
-        el('div', 'আপনার ফোনের SMS-এর সাথে মিলিয়ে দেখা হচ্ছে। এই পেজ বন্ধ করবেন না।', 'apm-rs', w);
-        var ck = el('div', '', 'apm-ck', w);
-        el('div', '✓ Transaction ID পাঠানো হয়েছে', 'g', ck);
-        el('div', '● পেমেন্টের SMS মেলানো হচ্ছে', 'p', ck);
-        el('div', '○ ব্যালেন্সে টাকা যোগ', 'w', ck);
-        var rows = [['মেথড', m.name], ['পরিমাণ', '৳ ' + amount], ['TrxID', t]];
-        var rc = el('div', '', 'apm-rc', w);
-        rows.forEach(function(r){ var row = el('div', '', '', rc); el('span', r[0], '', row); el('b', r[1], '', row); });
-        var hide = el('button', 'বন্ধ করুন (পেছনে চলতে থাকবে)', 'apm-btn line', w);
-
+      function runVerify(m, t, trx, msg, verify, onEnd){
         var start = Date.now(), done = false, pollT = null;
-        var tick = setInterval(function(){
-          var s = Math.floor((Date.now() - start) / 1000);
-          ringT.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
-        }, 1000);
+        trx.disabled = true;
+        verify.disabled = true; verify.textContent = 'ভেরিফাই হচ্ছে…';
+        msg.className = 'apm-msg proc'; msg.textContent = '';
+        el('span', '', 'apm-sp', msg);
+        var pt = el('span', 'প্রসেসিং হচ্ছে… ০ সেকেন্ড', '', msg);
+        try { msg.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (e) {}
+        var tick = setInterval(function(){ pt.textContent = 'প্রসেসিং হচ্ছে… ' + Math.floor((Date.now() - start) / 1000) + ' সেকেন্ড'; }, 1000);
         function stop(){ done = true; clearInterval(tick); clearTimeout(pollT); }
-        hide.onclick = function(){ stop(); close(); };
 
-        function bad(title, sub){
+        function fail(title, sub){
           if (done) return;
-          stop();
-          resultScreen('bad', title, sub, rows,
-            [['আবার চেষ্টা করুন', function(){ stepPay(m); }], ['পেমেন্ট বাতিল করুন', close, true]]);
+          stop(); onEnd();
+          trx.disabled = false; verify.disabled = false; verify.textContent = 'ভেরিফাই';
+          msg.className = 'apm-msg err'; msg.textContent = title + (sub ? ': ' + sub : '');
+          topToast(title, 'bad');
+        }
+        function success(){
+          if (done) return;
+          stop(); onEnd();
+          msg.className = 'apm-msg'; msg.textContent = '';
+          verify.textContent = '✓ ভেরিফাই হয়েছে';
+          topToast('পেমেন্ট সফলভাবে ভেরিফাই হয়েছে। ৳ ' + amount + ' ব্যালেন্সে যোগ হয়েছে');
+          // নতুন ব্যালেন্স সেভ করে একটু পরে সাইটে ফেরত (পেজ রিফ্রেশ হয়ে সব জায়গায় নতুন ব্যালেন্স দেখাবে)
+          var go = function(){ close(); home(); };
+          var timer = setTimeout(go, 2600);
+          api('/api/me').then(function(d){ if (d && d.email) save(token(), d); }).catch(function(){});
+          verify.onclick = function(){ clearTimeout(timer); go(); };
+          verify.disabled = false;
         }
         function handle(r){
           if (done) return;
-          if (r && (r.approved || r.state === 'approved')) { stop(); return showSuccess(m, t); }
-          if (r && r.error) return bad(r._status === 409 ? 'ট্রানজেকশন ভুল' : 'সমস্যা হয়েছে', r.error);
-          if (r && r.state === 'mismatch') return bad('ট্রানজেকশন ভুল', 'টাকার অংক মেলেনি। আপনার পেমেন্টের SMS-এ ৳ ' + r.smsAmount + ' আছে, কিন্তু আপনি ৳ ' + amount + ' লিখেছেন।');
-          if (r && r.state === 'used') return bad('ট্রানজেকশন ভুল', 'এই Transaction ID দিয়ে আগেই টাকা যোগ হয়ে গেছে।');
-          if (r && r.state === 'rejected') return bad('অনুরোধ বাতিল হয়েছে', 'এই পেমেন্ট অনুরোধ বাতিল করা হয়েছে। দরকার হলে সাপোর্টে যোগাযোগ করুন।');
+          if (r && (r.approved || r.state === 'approved')) return success();
+          if (r && r.error) return fail(r._status === 409 ? 'ট্রানজেকশন ভুল' : 'সমস্যা হয়েছে', r.error);
+          if (r && r.state === 'mismatch') return fail('ট্রানজেকশন ভুল', 'টাকার অংক মেলেনি। পেমেন্টের SMS-এ ৳ ' + r.smsAmount + ' আছে, কিন্তু আপনি ৳ ' + amount + ' দিয়েছেন।');
+          if (r && r.state === 'used') return fail('ট্রানজেকশন ভুল', 'এই Transaction ID দিয়ে আগেই টাকা যোগ হয়ে গেছে।');
+          if (r && r.state === 'rejected') return fail('অনুরোধ বাতিল হয়েছে', 'এই পেমেন্ট অনুরোধ বাতিল করা হয়েছে। দরকার হলে সাপোর্টে যোগাযোগ করুন।');
           var left = PROC_MAX - (Date.now() - start);
-          if (left <= 0) return bad('ট্রানজেকশন ভুল', 'এই Transaction ID-র কোনো পেমেন্ট পাওয়া যায়নি। ID ঠিকমতো লিখেছেন কিনা দেখুন। পেমেন্ট সত্যিই করে থাকলে SMS পৌঁছালে টাকা নিজে যোগ হয়ে যাবে।');
+          if (left <= 0) return fail('ট্রানজেকশন ভুল', 'এই Transaction ID-র কোনো পেমেন্ট পাওয়া যায়নি। ID ঠিকমতো লিখেছেন কিনা দেখুন। পেমেন্ট সত্যিই করে থাকলে SMS পৌঁছালে টাকা নিজে যোগ হয়ে যাবে।');
           pollT = setTimeout(poll, Math.min(POLL_MS, left));
         }
         function poll(){
           if (done) return;
           api('/api/wallet/status?trxId=' + encodeURIComponent(t)).then(handle).catch(function(){ if (!done) pollT = setTimeout(poll, POLL_MS); });
         }
-
-        // প্রথমে জমা দিই (সার্ভার নিজেও ৯ সেকেন্ড পর্যন্ত অপেক্ষা করে), তারপর ফল না আসা পর্যন্ত প্রতি কয়েক সেকেন্ডে দেখি
+        // প্রথমে জমা দিই (সার্ভার নিজেও কয়েক সেকেন্ড অপেক্ষা করে), তারপর ফল না আসা পর্যন্ত প্রতি ২ সেকেন্ডে দেখি
         api('/api/wallet/deposit', {amount: amount, method: m.id, trxId: t}).then(handle)
-          .catch(function(){ bad('সংযোগে সমস্যা', 'সার্ভারের সাথে যোগাযোগ হচ্ছে না। নেট ঠিক আছে কিনা দেখে আবার চেষ্টা করুন।'); });
+          .catch(function(){ fail('সংযোগে সমস্যা', 'সার্ভারের সাথে যোগাযোগ হচ্ছে না। নেট ঠিক আছে কিনা দেখে আবার চেষ্টা করুন।'); });
+        return function(){ stop(); };
       }
+
 
       stepMethod();
     };
