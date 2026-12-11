@@ -63,6 +63,8 @@ if (ENABLED) {
     method: { type: String, enum: ['bkash', 'nagad', 'rocket', 'upay'], required: true },
     trxId: { type: String, required: true, unique: true },  // একই TrxID দুইবার নয়
     status: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'pending', index: true },
+    intent: { type: Object },                                // Instant Pay: এই টাকা ঢুকলে যে অর্ডার করতে হবে
+    intentDone: { type: Boolean, default: false },
   }, { timestamps: true }));
 
   SmsPayment = mongoose.model('SmsPayment', new mongoose.Schema({
@@ -268,6 +270,7 @@ async function tryMatch(trxId) {
   if (!ok) { await SmsPayment.updateOne({ _id: sms._id }, { claimed: false }); return false; }
 
   await User.updateOne({ _id: dep.userId }, { $inc: { balance: dep.amount } });
+  await fulfillIntent(dep);
   return true;
 }
 
@@ -345,6 +348,76 @@ const pubOrder = (o) => ({
   id: o.orderNo, status: o.status, package: o.packageName, price: o.price,
   playerId: o.playerId, product: o.product, createdAt: o.createdAt, updatedAt: o.updatedAt,
 });
+
+const priceOf = (product, pkg) => {
+  const cat = loadCatalog();
+  return cat && cat[product] && Object.prototype.hasOwnProperty.call(cat[product], pkg) ? cat[product][pkg] : 0;
+};
+
+// অর্ডার তৈরি: ব্যালেন্স থেকে টাকা কাটে (কম থাকলে কাটে না), অর্ডার সেভ করে, সেভ না হলে টাকা ফেরত দেয়।
+// Wallet Pay আর Instant Pay দুটোই এটা দিয়ে চলে। ফেরত দেয় { code, body }।
+async function placeOrder(uid, product, pkg, playerId, key) {
+  if (!/^\d{6,15}$/.test(playerId)) return { code: 400, body: { error: 'সঠিক প্লেয়ার আইডি দিন' } };
+  if (!loadCatalog()) { console.log('[wallet] প্যাকেজের তালিকা পাওয়া যায়নি (index.html বা FFX.html লাগবে)'); return { code: 503, body: { error: 'অর্ডার সিস্টেম এখনো চালু হয়নি' } }; }
+  const price = priceOf(product, pkg);
+  if (!price) return { code: 400, body: { error: 'প্যাকেজটি পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' } };
+
+  // একই চাবি দিয়ে আগেই অর্ডার হয়ে থাকলে (নেট কেটে আবার চাপলে) নতুন করে টাকা কাটে না
+  if (key) {
+    const dup = await Order.findOne({ userId: uid, key });
+    if (dup) {
+      const cur = await User.findById(uid);
+      return { code: 200, body: { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 } };
+    }
+  }
+
+  const u = await User.findOneAndUpdate({ _id: uid, balance: { $gte: price } }, { $inc: { balance: -price } }, { new: true });
+  if (!u) {
+    const cur = await User.findById(uid);
+    return { code: 402, body: { error: 'ব্যালেন্স কম। আগে টাকা যোগ করুন', balance: cur ? cur.balance : 0, need: price } };
+  }
+
+  let order;
+  try {
+    const c = await Counter.findOneAndUpdate({ _id: 'order' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
+    order = await Order.create({
+      orderNo: String(100000 + c.seq), userId: uid, product, packageName: pkg, price, playerId,
+      key: key || undefined,
+    });
+  } catch (e) {
+    await User.updateOne({ _id: uid }, { $inc: { balance: price } });   // অর্ডার হয়নি, টাকা ফেরত
+    if (e && e.code === 11000 && key) {                                  // একই সময়ে দুইবার চাপা পড়েছে
+      const dup = await Order.findOne({ userId: uid, key });
+      const cur = await User.findById(uid);
+      if (dup) return { code: 200, body: { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 } };
+    }
+    throw e;
+  }
+  console.log('[wallet] নতুন অর্ডার #%s: %s | %s | ৳%s | UID %s', order.orderNo, product, pkg, price, playerId);
+  return { code: 200, body: { ok: true, order: pubOrder(order), balance: u.balance } };
+}
+
+// Instant Pay: টাকা ব্যালেন্সে ঢোকার পরপরই অর্ডার করে দেয়। একবারই হয়। অর্ডার না হলে টাকা ব্যালেন্সেই থাকে।
+async function fulfillIntent(dep) {
+  try {
+    if (!dep || !dep.intent || !dep.intent.product) return;
+    const claim = await Deposit.findOneAndUpdate({ _id: dep._id, intentDone: false }, { intentDone: true });
+    if (!claim) return;
+    const i = dep.intent;
+    const r = await placeOrder(String(dep.userId), i.product, i.package, i.playerId, 'dep-' + dep._id);
+    if (r.code !== 200) console.log('[wallet] Instant Pay অর্ডার হয়নি (টাকা ব্যালেন্সে আছে): trx=%s, কারণ: %s', dep.trxId, r.body && r.body.error);
+  } catch (e) { console.log('[wallet] Instant Pay অর্ডারে সমস্যা:', e && e.message); }
+}
+async function orderFor(dep) {
+  if (!dep || !dep.intent) return null;
+  const o = await Order.findOne({ userId: dep.userId, key: 'dep-' + dep._id });
+  return o ? pubOrder(o) : null;
+}
+// টাকা যোগ হয়ে গেলে ফ্রন্টএন্ডকে যা জানাই (Instant Pay হলে অর্ডারের তথ্য সহ)
+async function approvedBody(trxId, message) {
+  const order = await orderFor(await Deposit.findOne({ trxId }));
+  return Object.assign({ ok: true, approved: true, state: 'approved', message: message || 'টাকা ব্যালেন্সে যোগ হয়েছে' }, order ? { order } : {});
+}
 
 /* ---------- রাউট ---------- */
 const routes = {};
@@ -446,30 +519,41 @@ routes['POST /api/wallet/deposit'] = async (req, res) => {
   const existing = await Deposit.findOne({ trxId });
   if (existing) {
     if (String(existing.userId) !== uid) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
-    if (existing.status === 'approved') return sendJson(res, 200, { ok: true, approved: true, state: 'approved', message: 'টাকা আগেই যোগ হয়ে গেছে' });
+    if (existing.status === 'approved') return sendJson(res, 200, await approvedBody(trxId, 'টাকা আগেই যোগ হয়ে গেছে'));
     if (existing.status === 'rejected') return sendJson(res, 200, { ok: true, approved: false, state: 'rejected' });
     const again = await waitForMatch(trxId);
     console.log('[wallet] verify trx=%s amount=%s → %s', trxId, existing.amount, again ? 'সফল' : 'ব্যর্থ: ' + (await whyNot(trxId, existing.amount)));
-    if (again) return sendJson(res, 200, { ok: true, approved: true, state: 'approved', message: 'টাকা ব্যালেন্সে যোগ হয়েছে' });
+    if (again) return sendJson(res, 200, await approvedBody(trxId));
     return sendJson(res, 200, Object.assign({ ok: true, approved: false }, await smsState(trxId, existing.amount)));
   }
 
   // pending অনুরোধের সংখ্যায় সীমা নেই। বেশি অনুরোধ ঠেকায় উপরের রেট লিমিট (১৫ মিনিটে ২০টা)।
 
+  // Instant Pay: টাকা এলে কোন অর্ডার করতে হবে সেটা সাথে রাখি। দাম সার্ভার নিজে ঠিক করে, টাকার অংক দামের সমান হতে হবে
+  let intent;
+  if (b.order && typeof b.order === 'object') {
+    const it = { product: String(b.order.product || ''), package: String(b.order.package || ''), playerId: String(b.order.playerId || '').trim() };
+    const price = priceOf(it.product, it.package);
+    if (!price || !/^\d{6,15}$/.test(it.playerId)) return sendJson(res, 400, { error: 'অর্ডারের তথ্য ঠিক নেই, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
+    if (Math.abs(amount - price) > 0.001) return sendJson(res, 400, { error: 'টাকার অংক প্যাকেজের দামের (৳' + price + ') সমান হতে হবে' });
+    intent = it;
+  }
+
   try {
-    await Deposit.create({ userId: uid, amount, method, trxId });
+    await Deposit.create({ userId: uid, amount, method, trxId, intent });
   } catch (e) {
     if (e.code === 11000) return sendJson(res, 409, { error: 'এই Transaction ID আগেই জমা দেওয়া হয়েছে' });
     throw e;
   }
   const approved = await waitForMatch(trxId);   // SMS আগেই বা কয়েক সেকেন্ডের মধ্যে এলে যোগ হয়ে যাবে
   console.log('[wallet] verify trx=%s amount=%s method=%s → %s', trxId, amount, method, approved ? 'সফল' : 'ব্যর্থ: ' + (await whyNot(trxId, amount)));
+  if (approved) return sendJson(res, 200, await approvedBody(trxId));
   sendJson(res, 200, Object.assign({
     ok: true,
     approved,
-    state: approved ? 'approved' : 'waiting',
-    message: approved ? 'টাকা ব্যালেন্সে যোগ হয়েছে' : 'অনুরোধ জমা হয়েছে, যাচাই শেষে ব্যালেন্সে যোগ হবে',
-  }, approved ? {} : await smsState(trxId, amount)));
+    state: 'waiting',
+    message: 'অনুরোধ জমা হয়েছে, যাচাই শেষে ব্যালেন্সে যোগ হবে',
+  }, await smsState(trxId, amount)));
 };
 
 // ফ্রন্টএন্ড কয়েক সেকেন্ড পর পর এটা ডেকে দেখে: এখনো প্রসেসিং, না সফল, না ভুল
@@ -480,11 +564,11 @@ routes['GET /api/wallet/status'] = async (req, res) => {
   const trxId = String(new URL(req.url, 'http://x').searchParams.get('trxId') || '').trim().toUpperCase();
   const dep = await Deposit.findOne({ trxId, userId: uid });
   if (!dep) return sendJson(res, 200, { state: 'none' });
-  if (dep.status === 'approved') return sendJson(res, 200, { approved: true, state: 'approved' });
+  if (dep.status === 'approved') return sendJson(res, 200, await approvedBody(trxId));
   if (dep.status === 'rejected') return sendJson(res, 200, { approved: false, state: 'rejected' });
-  if (await tryMatch(trxId)) return sendJson(res, 200, { approved: true, state: 'approved' });
+  if (await tryMatch(trxId)) return sendJson(res, 200, await approvedBody(trxId));
   const again = await Deposit.findOne({ trxId, userId: uid });          // মাঝখানে webhook Approve করে ফেললে
-  if (again && again.status === 'approved') return sendJson(res, 200, { approved: true, state: 'approved' });
+  if (again && again.status === 'approved') return sendJson(res, 200, await approvedBody(trxId));
   sendJson(res, 200, Object.assign({ approved: false }, await smsState(trxId, dep.amount)));
 };
 
@@ -539,51 +623,9 @@ routes['POST /api/orders'] = async (req, res) => {
   const uid = userIdFrom(req);
   if (!uid) return sendJson(res, 401, { error: 'লগইন করুন' });
   if (!allow(req, 'order', 30, 15 * 60 * 1000)) return tooMany(res);
-
   const b = await readJson(req);
-  const product = String(b.product || ''), pkg = String(b.package || '');
-  const playerId = String(b.playerId || '').trim();
-  const key = String(b.key || '').slice(0, 64);
-  if (!/^\d{6,15}$/.test(playerId)) return sendJson(res, 400, { error: 'সঠিক প্লেয়ার আইডি দিন' });
-
-  const cat = loadCatalog();
-  if (!cat) { console.log('[wallet] প্যাকেজের তালিকা পাওয়া যায়নি (index.html বা FFX.html লাগবে)'); return sendJson(res, 503, { error: 'অর্ডার সিস্টেম এখনো চালু হয়নি' }); }
-  const price = cat[product] && Object.prototype.hasOwnProperty.call(cat[product], pkg) ? cat[product][pkg] : 0;
-  if (!price) return sendJson(res, 400, { error: 'প্যাকেজটি পাওয়া যায়নি, পেজ রিফ্রেশ করে আবার চেষ্টা করুন' });
-
-  // একই চাবি দিয়ে আগেই অর্ডার হয়ে থাকলে (নেট কেটে গিয়ে আবার চাপলে) নতুন করে টাকা কাটে না
-  if (key) {
-    const dup = await Order.findOne({ userId: uid, key });
-    if (dup) {
-      const cur = await User.findById(uid);
-      return sendJson(res, 200, { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 });
-    }
-  }
-
-  const u = await User.findOneAndUpdate({ _id: uid, balance: { $gte: price } }, { $inc: { balance: -price } }, { new: true });
-  if (!u) {
-    const cur = await User.findById(uid);
-    return sendJson(res, 402, { error: 'ব্যালেন্স কম। আগে টাকা যোগ করুন', balance: cur ? cur.balance : 0, need: price });
-  }
-
-  let order;
-  try {
-    const c = await Counter.findOneAndUpdate({ _id: 'order' }, { $inc: { seq: 1 } }, { new: true, upsert: true });
-    order = await Order.create({
-      orderNo: String(100000 + c.seq), userId: uid, product, packageName: pkg, price, playerId,
-      key: key || undefined,
-    });
-  } catch (e) {
-    await User.updateOne({ _id: uid }, { $inc: { balance: price } });   // অর্ডার হয়নি, টাকা ফেরত
-    if (e && e.code === 11000 && key) {                                  // একই সময়ে দুইবার চাপা পড়েছে
-      const dup = await Order.findOne({ userId: uid, key });
-      const cur = await User.findById(uid);
-      if (dup) return sendJson(res, 200, { ok: true, duplicate: true, order: pubOrder(dup), balance: cur ? cur.balance : 0 });
-    }
-    throw e;
-  }
-  console.log('[wallet] নতুন অর্ডার #%s: %s | %s | ৳%s | UID %s', order.orderNo, product, pkg, price, playerId);
-  sendJson(res, 200, { ok: true, order: pubOrder(order), balance: u.balance });
+  const r = await placeOrder(uid, String(b.product || ''), String(b.package || ''), String(b.playerId || '').trim(), String(b.key || '').slice(0, 64));
+  sendJson(res, r.code, r.body);
 };
 
 routes['GET /api/orders'] = async (req, res) => {
@@ -617,6 +659,7 @@ routes['POST /api/wallet-admin/approve'] = async (req, res) => {
   const dep = await Deposit.findOneAndUpdate({ _id: b.id, status: 'pending' }, { status: 'approved' }, { new: true });
   if (!dep) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' });
   await User.updateOne({ _id: dep.userId }, { $inc: { balance: dep.amount } });
+  await fulfillIntent(dep);
   sendJson(res, 200, { ok: true });
 };
 
@@ -675,8 +718,8 @@ function handle(req, res, pathname) {
     return true;
   }
   if (pathname === '/ffx-admin' || pathname === '/ffx-admin/') {   // অ্যাডমিন পেজ (ভেতরে ঢুকতে ADMIN_KEY লাগে)
-    fs.readFile(path.join(__dirname, 'admin.html'), (err, buf) => {
-      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('admin.html পাওয়া যায়নি'); }
+    fs.readFile(path.join(__dirname, 'orders-admin.html'), (err, buf) => {
+      if (err) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('orders-admin.html পাওয়া যায়নি'); }
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' });
       res.end(buf);
     });

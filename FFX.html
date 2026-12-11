@@ -3551,7 +3551,13 @@ setInterval(fetchFreshAccountConfig, 15000);
   function mk(tag, text, cls, parent){ var e = document.createElement(tag); if (text != null && text !== '') e.textContent = text; if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
 
   window.ffxPlaceOrder = function(o){
-    if (o.pay !== 'Wallet Pay') { o.toast('Instant Pay এখনো চালু হয়নি, Wallet Pay বেছে নিন'); return; }
+    if (o.pay === 'Instant Pay') {
+      if (typeof window.onAddMoney !== 'function') { o.toast('কিছুক্ষণ পর আবার চেষ্টা করুন'); return; }
+      // দামের সমান টাকা পাঠিয়ে TrxID দিয়ে ভেরিফাই করলে সার্ভার নিজেই অর্ডার করে দেয়
+      window.onAddMoney({amount: o.price, order: {product: o.product, package: o.pkg, playerId: o.playerId}});
+      return;
+    }
+    if (o.pay !== 'Wallet Pay') { o.toast('Wallet Pay বা Instant Pay বেছে নিন'); return; }
     var bal = Number((window.__FFX_USER || {}).balance) || 0;
     if (bal < o.price) {
       o.toast('ব্যালেন্স কম (আছে ৳' + money(bal) + ', লাগবে ৳' + o.price + ')। আগে টাকা যোগ করুন');
@@ -3679,6 +3685,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 
   window.onAddMoney = function(d){
     var amount = Number(d.amount) || 0;
+    var ord = (d.order && d.order.product) ? d.order : null;   // Instant Pay হলে কোন অর্ডার
     var curBal = Number((window.__FFX_USER || {}).balance) || 0;
     var sl = document.querySelector('[data-site-logo]');
     var siteLogo = sl ? sl.getAttribute('src') : '';
@@ -3749,9 +3756,15 @@ setInterval(fetchFreshAccountConfig, 15000);
 
         siteLogoEl('apm-logo', w);
         el('div', siteName, 'apm-name', w);
-        el('div', 'টাকা যোগ করুন', 'apm-pill', w);
-        var bal = el('div', 'বর্তমান ব্যালেন্স: ', 'apm-balbox', w);
-        el('b', curBal + '৳', '', bal);
+        el('div', ord ? 'অর্ডারের পেমেন্ট' : 'টাকা যোগ করুন', 'apm-pill', w);
+        if (ord) {
+          var ob = el('div', 'প্যাকেজ: ', 'apm-balbox', w);
+          el('b', ord.package, '', ob);
+          el('div', 'প্লেয়ার আইডি: ' + ord.playerId, '', ob).style.marginTop = '6px';
+        } else {
+          var bal = el('div', 'বর্তমান ব্যালেন্স: ', 'apm-balbox', w);
+          el('b', curBal + '৳', '', bal);
+        }
 
         el('div', 'পেমেন্ট মেথড', 'apm-title', w);
         el('div', 'MOBILE BANKING', 'apm-sub', w);
@@ -3792,6 +3805,7 @@ setInterval(fetchFreshAccountConfig, 15000);
 
         var c3 = el('div', '', 'apm-card', w);
         el('div', '৳ ' + amount, 'apm-amt', c3);
+        if (ord) { var oi = el('div', ord.package + ' • UID ' + ord.playerId, '', c3); oi.style.cssText = 'width:100%;text-align:center;font-size:13px;color:var(--mu);font-weight:700;margin-top:4px'; c3.style.flexDirection = 'column'; c3.style.gap = '2px'; }
 
         var panel = el('div', '', 'apm-panel', w);
         panel.style.setProperty('--pc', m.pc); panel.style.setProperty('--pc2', m.pc2);
@@ -3870,14 +3884,17 @@ setInterval(fetchFreshAccountConfig, 15000);
           msg.className = 'apm-msg err'; msg.textContent = title + (sub ? ': ' + sub : '');
           topToast(title, 'bad');
         }
-        function success(){
+        function success(order){
           if (done) return;
           stop(); onEnd();
           msg.className = 'apm-msg'; msg.textContent = '';
           verify.textContent = '✓ ভেরিফাই হয়েছে';
-          topToast('পেমেন্ট সফলভাবে ভেরিফাই হয়েছে। ৳ ' + amount + ' ব্যালেন্সে যোগ হয়েছে');
+          var placed = !!(ord && order);
+          if (!ord) topToast('পেমেন্ট সফলভাবে ভেরিফাই হয়েছে। ৳ ' + amount + ' ব্যালেন্সে যোগ হয়েছে');
+          else if (placed) topToast('পেমেন্ট সফল! অর্ডার #' + order.id + ' হয়েছে');
+          else topToast('পেমেন্ট সফল, ৳ ' + amount + ' ব্যালেন্সে যোগ হয়েছে। কিন্তু অর্ডার হয়নি, ব্যালেন্স থেকে আবার অর্ডার করুন');
           // নতুন ব্যালেন্স সেভ করে একটু পরে সাইটে ফেরত (পেজ রিফ্রেশ হয়ে সব জায়গায় নতুন ব্যালেন্স দেখাবে)
-          var go = function(){ close(); home(); };
+          var go = function(){ close(); if (placed) { location.hash = 'my-orders'; location.reload(); } else home(); };
           var timer = setTimeout(go, 2600);
           api('/api/me').then(function(d){ if (d && d.email) save(token(), d); }).catch(function(){});
           verify.onclick = function(){ clearTimeout(timer); go(); };
@@ -3885,7 +3902,7 @@ setInterval(fetchFreshAccountConfig, 15000);
         }
         function handle(r){
           if (done) return;
-          if (r && (r.approved || r.state === 'approved')) return success();
+          if (r && (r.approved || r.state === 'approved')) return success(r.order);
           if (r && r.error) return fail(r._status === 409 ? 'ট্রানজেকশন ভুল' : 'সমস্যা হয়েছে', r.error);
           if (r && r.state === 'mismatch') return fail('ট্রানজেকশন ভুল', 'টাকার অংক মেলেনি। পেমেন্টের SMS-এ ৳ ' + r.smsAmount + ' আছে, কিন্তু আপনি ৳ ' + amount + ' দিয়েছেন।');
           if (r && r.state === 'used') return fail('ট্রানজেকশন ভুল', 'এই Transaction ID দিয়ে আগেই টাকা যোগ হয়ে গেছে।');
@@ -3899,7 +3916,7 @@ setInterval(fetchFreshAccountConfig, 15000);
           api('/api/wallet/status?trxId=' + encodeURIComponent(t)).then(handle).catch(function(){ if (!done) pollT = setTimeout(poll, POLL_MS); });
         }
         // প্রথমে জমা দিই (সার্ভার নিজেও কয়েক সেকেন্ড অপেক্ষা করে), তারপর ফল না আসা পর্যন্ত প্রতি ২ সেকেন্ডে দেখি
-        api('/api/wallet/deposit', {amount: amount, method: m.id, trxId: t}).then(handle)
+        api('/api/wallet/deposit', {amount: amount, method: m.id, trxId: t, order: ord || undefined}).then(handle)
           .catch(function(){ fail('সংযোগে সমস্যা', 'সার্ভারের সাথে যোগাযোগ হচ্ছে না। নেট ঠিক আছে কিনা দেখে আবার চেষ্টা করুন।'); });
         return function(){ stop(); };
       }
