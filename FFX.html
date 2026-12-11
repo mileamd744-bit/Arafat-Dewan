@@ -921,6 +921,11 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 @media(max-width:360px){.lg-hero h1{font-size:33px}.lg-emb{transform:scale(.82);right:6px}.lg-hero p{max-width:54%}}
 </style>
 <style>
+.lg-gw{position:relative;margin-top:14px}
+.lg-gw .lg-g{margin-top:0}
+.lg-gov{position:absolute;left:0;top:0;width:400px;height:40px;transform-origin:0 0;opacity:.01;overflow:hidden;z-index:2}
+.lg-or{display:flex;align-items:center;gap:10px;margin:16px 2px 0;color:#667085;font-size:13px;font-weight:700}
+.lg-or:before,.lg-or:after{content:"";flex:1;height:1px;background:#e4e7ec}
 .lgf{display:flex;flex-direction:column;gap:10px;margin:14px 0}
 .lgf-tabs{display:flex;gap:8px}
 .lgf-tabs button{flex:1;height:42px;border-radius:12px;border:1.5px solid #d0d5dd;background:#fff;color:#344054;font:700 15px inherit;cursor:pointer}
@@ -1758,7 +1763,15 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <span class="ic"><svg class="i"><use href="#shield"/></svg></span>
       <span><b>Sign in to continue</b><small>Access your account securely</small></span>
     </div>
-    <button class="lg-g" type="button" id="lgGoogle" style="display:none"></button>
+    <div class="lg-gw" id="lgGW">
+      <button class="lg-g" type="button" id="lgGoogle">
+        <span class="gi"><svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-2.9-.8-4.7s.3-3.3.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg></span>
+        <span class="tx"><b>Continue with Google</b><small>Quick and secure sign in</small></span>
+        <span class="go"><svg class="i"><use href="#arr"/></svg></span>
+      </button>
+      <div class="lg-gov" id="lgGoogleBtn"></div>
+    </div>
+    <div class="lg-or"><span>অথবা ইমেইল দিয়ে</span></div>
     <div class="lgf" id="lgForm">
       <div class="lgf-tabs">
         <button type="button" id="lgfTabIn" class="on">Login</button>
@@ -1769,10 +1782,6 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
       <input id="lgfPass" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)" autocomplete="current-password" maxlength="72">
       <button type="button" id="lgfGo" class="lgf-go">Login</button>
       <p id="lgfMsg" class="lgf-msg"></p>
-    </div>
-    <div id="lgGoogleBox" style="display:none;text-align:center;margin:6px 0 14px">
-      <div style="font-size:13px;color:#667085;margin:4px 0 10px">অথবা</div>
-      <div id="lgGoogleBtn" style="display:flex;justify-content:center"></div>
     </div>
     <div class="lg-ft">
       <div class="f"><i><svg class="i"><use href="#bolt"/></svg></i><b>Fast</b><small>Instant access</small></div>
@@ -3427,7 +3436,7 @@ setInterval(fetchFreshAccountConfig, 15000);
   }
   document.getElementById('lgGoogle').onclick=function(){
     if(GOOGLE_LOGIN_URL && GOOGLE_LOGIN_URL!=='#') location.href=GOOGLE_LOGIN_URL;
-    else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনও যুক্ত করা হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
+    else { var t=document.getElementById('toast'); t.textContent='Google লগইন এখনো চালু হয়নি'; t.classList.add('show'); setTimeout(function(){t.classList.remove('show')},2400); }
   };
   window.addEventListener('hashchange',sync); sync();
 })();
@@ -3653,8 +3662,16 @@ setInterval(fetchFreshAccountConfig, 15000);
           });
         }
       });
-      google.accounts.id.renderButton($('lgGoogleBtn'), {theme:'outline', size:'large', text:'continue_with', shape:'pill', width:280});
-      $('lgGoogleBox').style.display = 'block';
+      var gb = $('lgGoogleBtn'), gw = $('lgGW');
+      google.accounts.id.renderButton(gb, {type:'standard', theme:'outline', size:'large', text:'continue_with', shape:'rectangular', width:400});
+      var fit = function(){
+        var r = gw.getBoundingClientRect();
+        if (!r.width) return;
+        gb.style.transform = 'scale(' + (r.width/400) + ',' + (r.height/40) + ')';
+      };
+      fit(); setTimeout(fit, 400);
+      window.addEventListener('resize', fit); window.addEventListener('hashchange', function(){ setTimeout(fit, 60); });
+      if (window.ResizeObserver) new ResizeObserver(fit).observe(gw);
     };
     document.head.appendChild(sc);
   }).catch(function(){});
