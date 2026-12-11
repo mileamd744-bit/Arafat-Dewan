@@ -1,4 +1,5 @@
-const http = require('http'); try { require('./auth-wallet'); } catch (e) { console.log('wallet:', e.message); }
+const http = require('http');
+try { require('./auth-wallet'); } catch (e) { console.log('wallet:', e.message); }
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
