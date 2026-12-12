@@ -2,7 +2,7 @@
 <html lang="bn">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
@@ -11,7 +11,8 @@
 <link rel="shortcut icon" href="Main logo.jpg">
 <link rel="apple-touch-icon" href="Main logo.jpg">
 <meta property="og:image" content="Main logo.jpg">
-<title>Nickname</title>
+<title>GAMEX TOPUP – Free Fire Diamond Top Up Bangladesh</title>
+<meta name="description" content="GAMEX TOPUP: বাংলাদেশে Free Fire ডায়মন্ড টপআপ, Level Up Pass ও Weekly/Monthly মেম্বারশিপ। শুধু প্লেয়ার আইডি দিয়ে দ্রুত ও নিরাপদ টপআপ।">
 <script>
 // ===== লগইন করা ইউজার (ব্রাউজারে সেভ করা) =====
 (function(){
@@ -1042,6 +1043,7 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
 .apm-rc div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid #eef2fb;font-size:14px}
 .apm-rc div:last-child{border-bottom:0}.apm-rc span{color:var(--mu)}.apm-rc b{font-weight:800;word-break:break-all;text-align:right}
 </style>
+<style id="no-zoom">html{touch-action:manipulation;-webkit-text-size-adjust:100%}input,select,textarea{font-size:16px!important}</style>
 </head>
 <body>
 
@@ -1723,6 +1725,12 @@ html,body,.pk,.po,.btn,.pay,.q,.card,.nav a,.pv-back{touch-action:manipulation}
     <div class="am-ok"><svg class="i"><use href="#chk"/></svg>টাকা সরাসরি আপনার ওয়ালেটে যোগ হবে</div>
     <div class="am-lg" id="amLg"><svg class="i"><use href="#user"/></svg>টাকা যোগ করতে আগে লগইন করুন</div>
     <button class="am-go" type="button" id="amGo"><svg class="i"><use href="#shield"/></svg><span id="amGoTx">Add Money Securely</span><svg class="i"><use href="#arr"/></svg></button>
+  </section>
+
+  <section class="am-box" id="rdBox">
+    <div class="am-h"><span class="ic"><svg class="i"><use href="#wal"/></svg></span><span><b>Redeem Code</b><small>কোড থাকলে এখানে দিন, টাকা ওয়ালেটে যোগ হবে</small></span></div>
+    <div class="am-in"><input id="rdInp" type="text" autocomplete="off" autocapitalize="characters" placeholder="GX-XXXX-XXXX-XXXX" maxlength="40"></div>
+    <button class="am-go" type="button" id="rdGo"><svg class="i"><use href="#chk"/></svg><span>Redeem করুন</span><svg class="i"><use href="#arr"/></svg></button>
   </section>
 
   <section class="am-att">
@@ -3554,6 +3562,22 @@ setInterval(fetchFreshAccountConfig, 15000);
   if (window.__FFX_USER && typeof window.setProfile === 'function')
     window.setProfile({loggedIn:true, name:window.__FFX_USER.name, email:window.__FFX_USER.email, balance:window.__FFX_USER.balance, orders:0, codes:0});
   refresh();
+
+  // ---- Redeem code: কোড দিলে ওয়ালেটে টাকা যোগ হয় ----
+  (function(){
+    var go = $('rdGo'), inp = $('rdInp'); if (!go || !inp) return;
+    go.onclick = function(){
+      if (!token()) { toast('আগে লগইন করুন'); return; }
+      var code = inp.value.trim().toUpperCase();
+      if (code.length < 6) { toast('সঠিক কোড দিন'); return; }
+      go.disabled = true;
+      api('/api/wallet/redeem', {code: code}).then(function(d){
+        go.disabled = false;
+        if (d.ok) { inp.value = ''; toast('৳' + d.added + ' ওয়ালেটে যোগ হয়েছে'); setTimeout(home, 900); }
+        else toast(d.error || 'সমস্যা হয়েছে, আবার চেষ্টা করুন');
+      }).catch(function(){ go.disabled = false; toast('সার্ভারের সাথে যোগাযোগ হচ্ছে না'); });
+    };
+  })();
 
   // ---- অর্ডার: Wallet Pay দিয়ে কেনা ----
   function money(n){ n = Number(n) || 0; return String(Math.round(n * 100) / 100); }

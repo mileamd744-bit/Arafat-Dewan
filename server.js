@@ -849,7 +849,7 @@ function handle(req, res) {
       res.writeHead(200, {
         'Content-Type': MIME_TYPES['.html'],
         'Cache-Control': 'no-store',
-        'X-Robots-Tag': 'index, follow',
+        'X-Robots-Tag': 'noindex, nofollow',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer'
       });
@@ -912,7 +912,16 @@ function serveFile(filePath, res, cache) {
   });
 }
 
+// ওয়ালেটের অর্ডার-দাম আর সাইটে দেখানো দাম একই উৎস থেকে আসবে (অ্যাডমিন প্যানেলের বদলানো দামসহ)
+if (walletMod && typeof walletMod.setHtmlProvider === 'function') {
+  walletMod.setHtmlProvider(function () {
+    if (!renderCache || renderCache.cfgVersion !== cfgVersion) getHomePage(function () {});
+    return renderCache ? renderCache.raw.toString('utf8') : null;
+  });
+}
+
 server.listen(PORT, '0.0.0.0', () => {
+  getHomePage(function () {});
   console.log(`Server running on port ${PORT}`);
   if (!ADMIN_PASSWORD) console.log('⚠️  FFX-PASS সেট করা নেই — /admin লগইন বন্ধ থাকবে');
   console.log(USE_GH ? 'Storage: GitHub (' + (GH_REPO || '?') + ' @ ' + GH_BRANCH + ')' : 'Storage: লোকাল (FFX-G সেট করা নেই)');

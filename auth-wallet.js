@@ -43,7 +43,7 @@ const ENABLED = !!(mongoose && MONGODB_URI && JWT_SECRET.length >= 16);
 if (!ENABLED) console.log('[wallet] বন্ধ আছে (mongoose, MONGODB_URI আর ১৬+ অক্ষরের JWT_SECRET লাগবে)');
 
 /* ---------- ডাটাবেস মডেল ---------- */
-let User, Deposit, SmsPayment, Order, Counter;
+let User, Deposit, SmsPayment, Order, Counter, Setting, RedeemCode;
 if (ENABLED) {
   mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 15000 })
     .then(() => console.log('[wallet] MongoDB যুক্ত হয়েছে'))
@@ -334,7 +334,13 @@ function parseCatalog(html) {
   });
   return found ? out : null;
 }
+// সাইট যে HTML দেখাচ্ছে (অ্যাডমিন প্যানেলের বদলানো দামসহ), অর্ডারের দামও সেখান থেকেই নেওয়া হয়
+let htmlProvider = null;
+function setHtmlProvider(fn) { htmlProvider = fn; }
 function loadCatalog() {
+  if (htmlProvider) {
+    try { const h = htmlProvider(); const d = h ? parseCatalog(h) : null; if (d) return d; } catch (e) { /* ফাইল থেকে নেবে */ }
+  }
   for (const f of SITE_FILES) {
     const fp = path.join(__dirname, f);
     let st; try { st = fs.statSync(fp); } catch (e) { continue; }
@@ -496,7 +502,25 @@ routes['GET /api/wallet/info'] = async (req, res) => {
   const logos = {};
   ['bkash', 'nagad', 'rocket', 'upay'].forEach((id) => { logos[id] = logoUrl(id); });
   res.setHeader('Cache-Control', 'no-store');
-  sendJson(res, 200, { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER, logos });
+  let p = {};
+  try { const s = Setting && await Setting.findById('payment'); if (s && s.data) p = s.data; } catch (e) { /* env এর নম্বর ব্যবহার হবে */ }
+  const pick = (k, envVal) => (typeof p[k] === 'string' ? p[k] : envVal);
+  sendJson(res, 200, { bkash: pick('bkash', BKASH_NUMBER), nagad: pick('nagad', NAGAD_NUMBER), rocket: pick('rocket', ROCKET_NUMBER), upay: pick('upay', UPAY_NUMBER), logos });
+};
+
+// রিডিম কোড: কোড দিলে ওয়ালেটে টাকা যোগ হয় (একটা কোড একবারই চলে)
+routes['POST /api/wallet/redeem'] = async (req, res) => {
+  const uid = userIdFrom(req);
+  if (!uid) return sendJson(res, 401, { error: 'লগইন করুন' });
+  if (!allow(req, 'redeem', 10, 15 * 60 * 1000)) return tooMany(res);
+  const b = await readJson(req);
+  const code = String(b.code || '').trim().toUpperCase();
+  if (!/^[A-Z0-9-]{6,40}$/.test(code)) return sendJson(res, 400, { error: 'সঠিক কোড দিন' });
+  const c = await RedeemCode.findOneAndUpdate({ code: code, usedBy: null }, { usedBy: uid, usedAt: new Date() }, { new: true });
+  if (!c) return sendJson(res, 400, { error: 'কোডটি ভুল অথবা আগেই ব্যবহার হয়েছে' });
+  const u = await User.findOneAndUpdate({ _id: uid }, { $inc: { balance: c.amount } }, { new: true });
+  if (!u) { await RedeemCode.updateOne({ _id: c._id }, { usedBy: null, usedAt: null }); return sendJson(res, 404, { error: 'অ্যাকাউন্ট পাওয়া যায়নি' }); }
+  sendJson(res, 200, { ok: true, added: c.amount, balance: u.balance });
 };
 
 routes['POST /api/wallet/deposit'] = async (req, res) => {
@@ -763,6 +787,21 @@ http.createServer = function () {
 };
 
 /* ---------- নতুন অ্যাডমিন প্যানেলের রুট (admin.html): Orders, Add Money, Users ---------- */
+if (ENABLED) {
+  Setting = mongoose.models.Setting || mongoose.model('Setting', new mongoose.Schema({ _id: String, data: mongoose.Schema.Types.Mixed }, { minimize: false }));
+  RedeemCode = mongoose.models.RedeemCode || mongoose.model('RedeemCode', new mongoose.Schema({
+    code: { type: String, required: true, unique: true },
+    amount: { type: Number, required: true },
+    usedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    usedAt: Date,
+  }, { timestamps: true }));
+}
+const PAY_KEYS = ['bkash', 'nagad', 'rocket', 'upay', 'binance', 'binanceNetwork'];
+function newCode() {
+  const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', rb = require('crypto').randomBytes(12);
+  let s = ''; for (let i = 0; i < 12; i++) s += al[rb[i] % al.length];
+  return 'GX-' + s.slice(0, 4) + '-' + s.slice(4, 8) + '-' + s.slice(8, 12);
+}
 const UI_ST = { pending: 'Pending', completed: 'Completed', cancelled: 'Cancelled' };
 const esc_re = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -779,6 +818,7 @@ async function adminApi(req, res, pathname) {
   const m = req.method;
   const url = new URL(req.url, 'http://x');
   const NOT_YET = /^\/api\/admin\/(codes|payment|autotopup|custom)$/;
+  const NEW_OK = /^\/api\/admin\/(codes|payment)$/;
   if (!(pathname === '/api/admin/orders' || pathname === '/api/admin/addmoney' || pathname === '/api/admin/users' ||
         /^\/api\/admin\/(orders|addmoney|users)\/[a-f0-9]{24}\//.test(pathname) || NOT_YET.test(pathname))) return false;
   if (!ENABLED) { sendJson(res, 503, { error: 'ওয়ালেট সিস্টেম এখনো চালু হয়নি' }); return true; }
@@ -868,9 +908,47 @@ async function adminApi(req, res, pathname) {
     return sendJson(res, 200, { ok: true, balance: u.balance }), true;
   }
 
+  if (pathname === '/api/admin/payment') {
+    if (m === 'GET') {
+      const s = await Setting.findById('payment');
+      const d = (s && s.data) || {};
+      const cur = { bkash: BKASH_NUMBER, nagad: NAGAD_NUMBER, rocket: ROCKET_NUMBER, upay: UPAY_NUMBER, binance: '', binanceNetwork: '' };
+      const out = {}; PAY_KEYS.forEach((k) => { out[k] = typeof d[k] === 'string' ? d[k] : cur[k]; });
+      return sendJson(res, 200, { payment: out }), true;
+    }
+    if (m === 'POST') {
+      const b = await readJson(req), data = {};
+      PAY_KEYS.forEach((k) => { data[k] = String(b[k] == null ? '' : b[k]).replace(/[<>"'`]/g, '').trim().slice(0, 200); });
+      await Setting.findOneAndUpdate({ _id: 'payment' }, { data: data }, { upsert: true, new: true });
+      return sendJson(res, 200, { ok: true }), true;
+    }
+  }
+
+  if (pathname === '/api/admin/codes') {
+    if (m === 'GET') {
+      const list = await RedeemCode.find({}).sort({ createdAt: -1 }).limit(50);
+      return sendJson(res, 200, { codes: list.map((c) => ({ code: c.code, amount: c.amount, usedBy: c.usedBy, usedAt: c.usedAt })) }), true;
+    }
+    if (m === 'POST') {
+      const b = await readJson(req);
+      const amount = Math.round(Number(b.amount) * 100) / 100, count = parseInt(b.count, 10);
+      if (!isFinite(amount) || amount <= 0 || amount > 50000) return sendJson(res, 400, { error: 'টাকার অংক ১ থেকে ৫০,০০০ এর মধ্যে দিন' }), true;
+      if (!(count >= 1 && count <= 100)) return sendJson(res, 400, { error: 'কোডের সংখ্যা ১ থেকে ১০০ এর মধ্যে দিন' }), true;
+      const made = [];
+      for (let i = 0; i < count; i++) {
+        for (let t = 0; t < 5; t++) {
+          const code = newCode();
+          try { await RedeemCode.create({ code: code, amount: amount }); made.push(code); break; }
+          catch (e) { if (!(e && e.code === 11000)) throw e; }
+        }
+      }
+      return sendJson(res, 200, { ok: true, codes: made }), true;
+    }
+  }
+
   if (m === 'GET' && pathname === '/api/admin/autotopup') return sendJson(res, 200, { enabled: false }), true;
   sendJson(res, 501, { error: 'এই ফিচার এখনো যুক্ত হয়নি' });
   return true;
 }
 
-module.exports = { handle, adminApi, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom, parseCatalog } };
+module.exports = { handle, adminApi, setHtmlProvider, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom, parseCatalog } };
