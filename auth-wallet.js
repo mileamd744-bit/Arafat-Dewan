@@ -762,4 +762,115 @@ http.createServer = function () {
   return originalCreate.apply(this, args);
 };
 
-module.exports = { handle, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom, parseCatalog } };
+/* ---------- নতুন অ্যাডমিন প্যানেলের রুট (admin.html): Orders, Add Money, Users ---------- */
+const UI_ST = { pending: 'Pending', completed: 'Completed', cancelled: 'Cancelled' };
+const esc_re = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+async function cancelOrder(id, note) {
+  let o = await Order.findOneAndUpdate({ _id: id, status: 'pending' }, { status: 'cancelled', note: note }, { new: true });
+  if (!o) o = await Order.findOne({ _id: id, status: 'cancelled', refunded: false });
+  if (!o) return null;
+  const claim = await Order.findOneAndUpdate({ _id: o._id, refunded: false }, { refunded: true });
+  if (claim) await User.updateOne({ _id: o.userId }, { $inc: { balance: o.price } });   // টাকা একবারই ফেরত যায়
+  return o;
+}
+
+async function adminApi(req, res, pathname) {
+  const m = req.method;
+  const url = new URL(req.url, 'http://x');
+  const NOT_YET = /^\/api\/admin\/(codes|payment|autotopup|custom)$/;
+  if (!(pathname === '/api/admin/orders' || pathname === '/api/admin/addmoney' || pathname === '/api/admin/users' ||
+        /^\/api\/admin\/(orders|addmoney|users)\/[a-f0-9]{24}\//.test(pathname) || NOT_YET.test(pathname))) return false;
+  if (!ENABLED) { sendJson(res, 503, { error: 'ওয়ালেট সিস্টেম এখনো চালু হয়নি' }); return true; }
+
+  if (m === 'GET' && pathname === '/api/admin/orders') {
+    const s = url.searchParams.get('status') || '';
+    const q = s === 'Pending' ? { status: 'pending' } : s === 'Completed' ? { status: 'completed' }
+      : (s === 'Cancelled' || s === 'Rejected') ? { status: 'cancelled' } : {};
+    const list = await Order.find(q).sort({ createdAt: -1 }).limit(200).populate('userId', 'name email');
+    sendJson(res, 200, { orders: list.map((o) => ({
+      _id: o._id, packageName: o.packageName, product: o.product, price: o.price, uid: o.playerId,
+      customer: o.userId ? { name: o.userId.name, email: o.userId.email } : {},
+      payMethod: 'wallet', status: UI_ST[o.status] || o.status, adminNote: o.note || '',
+      createdAt: o.createdAt, delivery: 'none',
+    })) });
+    return true;
+  }
+
+  let x = /^\/api\/admin\/orders\/([a-f0-9]{24})\/(complete|reject|retry)$/.exec(pathname);
+  if (m === 'POST' && x) {
+    const b = await readJson(req);
+    if (x[2] === 'complete') {
+      const o = await Order.findOneAndUpdate({ _id: x[1], status: 'pending' },
+        { status: 'completed', note: String(b.code || b.note || '').slice(0, 200) }, { new: true });
+      if (!o) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' }), true;
+      return sendJson(res, 200, { ok: true }), true;
+    }
+    if (x[2] === 'reject') {
+      const o = await cancelOrder(x[1], String(b.note || '').slice(0, 200));
+      if (!o) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' }), true;
+      return sendJson(res, 200, { ok: true, refunded: o.price }), true;
+    }
+    return sendJson(res, 400, { error: 'Auto topup এখনো চালু নেই' }), true;
+  }
+
+  if (m === 'GET' && pathname === '/api/admin/addmoney') {
+    const s = url.searchParams.get('status') || '';
+    const q = s === '' ? {} : (['pending', 'approved', 'rejected'].indexOf(s) >= 0 ? { status: s } : { status: '__none__' });
+    const list = await Deposit.find(q).sort({ createdAt: -1 }).limit(100).populate('userId', 'name email');
+    const sms = await SmsPayment.find({ trxId: { $in: list.map((d) => d.trxId) } });
+    const smsBy = {}; sms.forEach((p) => { smsBy[p.trxId] = p; });
+    sendJson(res, 200, { requests: list.map((d) => ({
+      _id: d._id, amount: d.amount, method: d.method, status: d.status, trxId: d.trxId, senderNumber: '',
+      customer: d.userId ? { name: d.userId.name, email: d.userId.email } : {},
+      autoVerified: !!(smsBy[d.trxId] && Number(smsBy[d.trxId].amount) === Number(d.amount)),
+      createdAt: d.createdAt,
+    })) });
+    return true;
+  }
+
+  x = /^\/api\/admin\/addmoney\/([a-f0-9]{24})\/(approve|reject)$/.exec(pathname);
+  if (m === 'POST' && x) {
+    if (x[2] === 'approve') {
+      const dep = await Deposit.findOneAndUpdate({ _id: x[1], status: 'pending' }, { status: 'approved' }, { new: true });
+      if (!dep) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' }), true;
+      await User.updateOne({ _id: dep.userId }, { $inc: { balance: dep.amount } });
+      await fulfillIntent(dep);
+      return sendJson(res, 200, { ok: true }), true;
+    }
+    const dep = await Deposit.findOneAndUpdate({ _id: x[1], status: 'pending' }, { status: 'rejected' });
+    if (!dep) return sendJson(res, 409, { error: 'এটা আগেই প্রসেস হয়েছে' }), true;
+    return sendJson(res, 200, { ok: true }), true;
+  }
+
+  if (m === 'GET' && pathname === '/api/admin/users') {
+    const term = String(url.searchParams.get('q') || '').trim().slice(0, 60);
+    const f = term ? { $or: [{ name: new RegExp(esc_re(term), 'i') }, { email: new RegExp(esc_re(term), 'i') }] } : {};
+    const total = await User.countDocuments(f);
+    const list = await User.find(f).sort({ createdAt: -1 }).limit(100);
+    sendJson(res, 200, { total: total, users: list.map((u) => ({ id: u._id, name: u.name, email: u.email, balance: u.balance, createdAt: u.createdAt })) });
+    return true;
+  }
+
+  x = /^\/api\/admin\/users\/([a-f0-9]{24})\/balance$/.exec(pathname);
+  if (m === 'POST' && x) {
+    const b = await readJson(req);
+    const amt = Math.round(Number(b.amount) * 100) / 100;
+    if (!isFinite(amt) || amt <= 0 || amt > 1000000) return sendJson(res, 400, { error: 'টাকার অংক ঠিক নেই' }), true;
+    let u;
+    if (b.action === 'subtract') {
+      u = await User.findOneAndUpdate({ _id: x[1], balance: { $gte: amt } }, { $inc: { balance: -amt } }, { new: true });
+      if (!u) return sendJson(res, 400, { error: 'ব্যালেন্স কম বা ইউজার নেই' }), true;
+    } else if (b.action === 'add') {
+      u = await User.findOneAndUpdate({ _id: x[1] }, { $inc: { balance: amt } }, { new: true });
+      if (!u) return sendJson(res, 404, { error: 'ইউজার পাওয়া যায়নি' }), true;
+    } else return sendJson(res, 400, { error: 'ভুল অ্যাকশন' }), true;
+    return sendJson(res, 200, { ok: true, balance: u.balance }), true;
+  }
+
+  if (m === 'GET' && pathname === '/api/admin/autotopup') return sendJson(res, 200, { enabled: false }), true;
+  sendJson(res, 501, { error: 'এই ফিচার এখনো যুক্ত হয়নি' });
+  return true;
+}
+
+module.exports = { handle, adminApi, _test: { parseSms, hashPassword, checkPassword, signToken, userIdFrom, parseCatalog } };

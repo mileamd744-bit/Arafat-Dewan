@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#2563eb">
-<link rel="manifest" href="/admin-manifest.json">
-<link rel="icon" type="image/png" href="/admin-icon-192.png?v=2">
-<link rel="apple-touch-icon" href="/admin-icon-192.png?v=2">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="LEGEND ADMIN">
@@ -377,7 +374,7 @@ table th,table td{border-color:#303030!important}
   };
   window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();dp=e});
   window.addEventListener('appinstalled',function(){dp=null;var b=document.getElementById('lgInstall');if(b)b.style.display='none'});
-  if('serviceWorker' in navigator){window.addEventListener('load',function(){navigator.serviceWorker.register('/admin-sw.js',{scope:'/admin'}).catch(function(){})})}
+  
   document.addEventListener('DOMContentLoaded',function(){
     var b=document.getElementById('lgInstall');if(!b||standalone())return;
     b.style.display='block';
@@ -1280,7 +1277,7 @@ function renderAutoTopup(main){
     try{
       var r=await api('/api/admin/autotopup');
       var c=card(w,'<b>BC TOPUP Reseller API</b><div class="xm">BC TOPUP ডকুমেন্ট অনুযায়ী POST request, X-API-Key header এবং JSON body পাঠানো হবে। সব তথ্য যাচাই না করা পর্যন্ত Auto Topup বন্ধ রাখুন।</div>'+ 
-        '<div class="xm" style="margin-top:10px;padding:10px;border:1px solid #303030;border-radius:10px;background:#161616;color:#e5e5e5"><b>Endpoint</b><div style="word-break:break-all">https://bctopup.com/base?resaler=BCTOPUPURYX2</div><small>আপনার reseller ID আলাদা হলে নিজের API docs-এর endpoint ব্যবহার করুন।</small></div>'+ 
+        '<div class="xm" style="margin-top:10px;padding:10px;border:1px solid #303030;border-radius:10px;background:#161616;color:#e5e5e5"><b>Endpoint</b><div style="word-break:break-all">https://bctopup.com/base?resaler=YOUR_RESELLER_ID</div><small>আপনার reseller ID আলাদা হলে নিজের API docs-এর endpoint ব্যবহার করুন।</small></div>'+ 
         '<label class="lb"><input type="checkbox" id="atOn"'+(r.enabled?' checked':'')+'> Enable auto topup</label>'+ 
         '<label class="lb">API Endpoint URL</label><input class="inp" id="atUrl" placeholder="https://bctopup.com/base?resaler=YOUR_RESELLER_ID" value="'+esc(r.url||'')+'">'+
         '<label class="lb">X-API-Key</label><input class="inp" id="atKey" type="password" autocomplete="new-password" placeholder="'+(r.hasKey?'সেভ করা আছে ('+esc(r.keyHint||'')+') — বদলাতে চাইলে নতুন Key লিখুন':'BC TOPUP API Key')+'">'+

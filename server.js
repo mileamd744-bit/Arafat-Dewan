@@ -1,5 +1,6 @@
 const http = require('http');
-try { require('./auth-wallet'); } catch (e) { console.log('wallet:', e.message); }
+let walletMod = null;
+try { walletMod = require('./auth-wallet'); } catch (e) { console.log('wallet:', e.message); }
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -809,6 +810,8 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, currentView());
     }
 
+    if (walletMod && typeof walletMod.adminApi === 'function' && await walletMod.adminApi(req, res, pathname)) return;
+
     return sendJson(res, 404, { error: 'Not found' });
   } catch (e) {
     if (e && e.message === 'too_large') return sendJson(res, 413, { error: 'ডাটা অনেক বড়' });
@@ -846,7 +849,7 @@ function handle(req, res) {
       res.writeHead(200, {
         'Content-Type': MIME_TYPES['.html'],
         'Cache-Control': 'no-store',
-        'X-Robots-Tag': 'noindex, nofollow',
+        'X-Robots-Tag': 'index, follow',
         'X-Frame-Options': 'DENY',
         'Referrer-Policy': 'no-referrer'
       });
