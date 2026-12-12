@@ -629,7 +629,7 @@ function imageCard(o){
 }
 
 var siteRoot=null,prevIdx=0;
-var QDEF=['Telegram','Join Group','YouTube'],QICON=['tg','grp','yt'],QNAME=['Telegram button','Join Group button','YouTube button'];
+var QDEF=['WhatsApp','Join Group','YouTube'],QICON=['tg','grp','yt'],QNAME=['WhatsApp button','Join Group button','YouTube button'];
 function svgi(id,fill){return '<svg class="'+(fill?'s-f':'s-i')+'"><use href="#'+id+'"/></svg>'}
 function pen(label,id,inset){return '<button type="button" class="pen'+(inset?' in':'')+'" data-edit="'+id+'" aria-label="'+esc(label)+'">'+icon('pen')+'</button>'}
 function tv(id){var t=state.cfg.texts.filter(function(x){return x.id===id})[0];return t?t.value:''}
@@ -674,7 +674,7 @@ function drawSite(){
        '<div class="s-chips"><span>দ্রুত</span><span>নিরাপদ</span><span>নির্ভরযোগ্য</span></div>'+
        '<div class="ed s-nt"><b>বিশেষ সতর্কতা:</b><p>'+esc(tv('warn'))+'</p>'+pen('Edit warning','t:warn')+'</div>'+
        '<h2>Contact Us</h2>'+
-       '<div class="ed s-help"><span class="s-ic">'+svgi('tg',1)+'</span><span><b>Telegram HelpLine</b><small>'+esc(tv('hours'))+'</small></span>'+pen('Edit support hours','t:hours')+'</div>'+
+       '<div class="ed s-help"><span class="s-ic">'+svgi('tg',1)+'</span><span><b>WhatsApp HelpLine</b><small>'+esc(tv('hours'))+'</small></span>'+pen('Edit support hours','t:hours')+'</div>'+
        '<div class="s-dl"><div class="ed"><h3>'+esc(tv('dlTitle'))+'</h3>'+pen('Edit title','t:dlTitle')+'</div>'+
          '<div class="ed" style="display:inline-block"><div class="s-play"><span><small>GET IT ON</small><b>Google Play</b></span></div>'+pen('Edit Google Play link','t:playUrl')+'</div></div>'+
        '<div class="ed s-copy">© '+esc(tv('siteName'))+'. All rights reserved.'+pen('Edit website name','t:siteName')+'</div>'+
@@ -1205,11 +1205,11 @@ function renderPayment(main){
 function renderHowto(main){
   var w=box(main);
   var FIELDS=[
-    ['howto','"How to order?" button (all product pages)','Shown on every product page (UID Topup, Weekly, Level Up, Indonesia, your own products...). If empty, your Telegram link is used.'],
+    ['howto','"How to order?" button (all product pages)','Shown on every product page (UID Topup, Weekly, Level Up, Indonesia, your own products...). If empty, your WhatsApp link is used.'],
     ['vt_addmoney','"How to add money?" card (Add Money page)','Video tutorial card on the Add Money page. If empty, your YouTube channel link is used.']
   ];
   var tx=state.cfg.texts||[];
-  card(w,'<b>Video tutorial links</b><div class="xm">Paste your video tutorial link (YouTube, Facebook, Telegram...) in each box. The existing buttons on the website will open it.</div>');
+  card(w,'<b>Video tutorial links</b><div class="xm">Paste your video tutorial link (YouTube, Facebook, WhatsApp...) in each box. The existing buttons on the website will open it.</div>');
   var inputs={};
   FIELDS.forEach(function(f){
     var t=tx.filter(function(x){return x.id===f[0]})[0]||{value:'',custom:false};
